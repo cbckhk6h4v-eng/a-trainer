@@ -372,7 +372,7 @@ function forecasts() {
 }
 
 /* ---------- writing drills and checker ---------- */
-const TERMS = /\b(remote chance|highly unlikely|unlikely|realistic possibility|highly likely|likely|probable|almost certain)\b/i;
+const TERMS = /\b(remote chance|highly unlikely|unlikely|realistic possibility|highly likely|likely|probable|almost certain(?:ly)?)\b/i;
 const FLAGS = [
   [/\b(might|could|possibly|perhaps|conceivably|maybe|it is possible that|there is a possibility)\b/gi, "No probability. Use a yardstick term if this is your judgement."],
   [/\bmay\b(?!\s+(or|\d))/g, "“May” gives no probability. Use a yardstick term if this is your judgement."],
