@@ -18,7 +18,7 @@ A trainee's link opens their paper beside the rubric. The paper and the marks tr
 
 ## Use it on more than one device
 
-There is no account or server, so each device keeps its own progress. In the app, open Program, then "Phone, backup and other devices", to send a copy across.
+There is no account or server, so each device keeps its own progress. In the app, open Programme, then "Phone, backup and other devices", to send a copy across.
 
 ## Change the content
 

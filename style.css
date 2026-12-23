@@ -21,7 +21,7 @@ button.go{background:var(--mag);border-color:var(--mag);color:var(--on);font-wei
 button.txt{border:0;background:none;color:var(--link);padding-inline:0;font-weight:600}
 button:disabled{cursor:default}
 :focus-visible{outline:3px solid var(--link);outline-offset:2px}main:focus{outline:0}
-nav{position:fixed;z-index:5;inset:auto 0 0;display:grid;grid-template-columns:repeat(6,1fr);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0)}
+nav{position:fixed;z-index:5;inset:auto 0 0;display:grid;grid-template-columns:repeat(6,auto);background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0)}
 nav button{border:0;border-radius:0;background:none;display:grid;justify-items:center;gap:2px;font-size:0.8125rem;padding:8px 2px;color:var(--soft)}
 nav button[aria-current]{color:var(--ink);font-weight:700;box-shadow:inset 0 3px var(--amber)}nav svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
 body.act nav{display:none}
