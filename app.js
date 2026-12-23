@@ -56,12 +56,14 @@ const backup = () => JSON.stringify({ app: KEY, S: Object.fromEntries(NAMES.map(
 const N = v => Number.isFinite(+v) ? +v : 0, T = v => String(v ?? "").slice(0, 4000), dated = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v : day();
 const LT = v => String(v ?? "").slice(0, 12000), paper = id => PAPERS.find(p => p.id === id), rowMarks = (p, m) => Object.fromEntries(p.rows.filter(r => N(m?.[r]) >= 1 && N(m[r]) <= 3).map(r => [r, Math.round(N(m[r]))])), cleanMarks = (p, k) => ({ m: rowMarks(p, k.m), c: T(k.c), x: T(k.x), b: String(k.b ?? "").slice(0, 40), h: String(k.h ?? "").slice(0, 12), d: dated(k.d) });
 const FB = f => ({ strength: T(f.strength), fixes: (Array.isArray(f.fixes) ? f.fixes : []).slice(0, 5).map(x => ({ quote: T(x?.quote), fix: T(x?.fix), why: T(x?.why) })), words: (Array.isArray(f.words) ? f.words : []).slice(0, 5).map(x => ({ from: T(x?.from), to: T(x?.to), why: T(x?.why) })), writing: N(f.writing), judgement: f.judgement ? N(f.judgement) : null });
+// Extra facts kept with each day for the debrief: words right and asked, best game gain, missed questions put right, program week, and answers in each skill area.
+const DAYX = ["ws", "wn", "gi", "gw", "gp", "fix", "wk", "deb", ...[0, 1, 2, 3, 4, 5].flatMap(i => ["n" + i, "r" + i])];
 const CLEAN = {
-  set: (k, v) => k === "week" ? { v: Math.min(12, Math.max(1, Math.round(N(v.v)))) } : k === "track" ? TRACKS.some(t => t.id === v.v) && { v: v.v } : (k === "reflect" || k === "reviewer") ? { v: T(v.v) } : k === "rank" ? { v: Math.min(RANKS.length - 1, Math.max(0, Math.round(N(v.v)))) } : k === "tour" || k === "start" ? { v: 1 } : k === "place" ? /^[0-2]{6}$/.test(v.v) && { v: v.v } : k === "remind" ? /^([01]\d|2[0-3])[03]0[dw]$/.test(v.v) && { v: v.v } : k === "text" ? ["m", "l", "x"].includes(v.v) && { v: v.v } : TRIAL.some(q => "tf-" + q[0] === k) ? { v: T(v.v) } : k === "badges" && { v: BADGES.map(b => b[0]).filter(b => T(v.v).split(",").includes(b)).join(",") },
+  set: (k, v) => k === "week" ? { v: Math.min(12, Math.max(1, Math.round(N(v.v)))) } : k === "track" ? TRACKS.some(t => t.id === v.v) && { v: v.v } : (k === "reflect" || k === "reviewer") ? { v: T(v.v) } : k === "rank" ? { v: Math.min(RANKS.length - 1, Math.max(0, Math.round(N(v.v)))) } : k === "cert" ? { v: Math.min(RANKS.length - 1, Math.max(0, Math.round(N(v.v)))) } : k === "tour" || k === "start" ? { v: 1 } : k === "place" ? /^[0-2]{6}$/.test(v.v) && { v: v.v } : k === "remind" ? /^([01]\d|2[0-3])[03]0[dw]$/.test(v.v) && { v: v.v } : k === "text" ? ["m", "l", "x"].includes(v.v) && { v: v.v } : TRIAL.some(q => "tf-" + q[0] === k) ? { v: T(v.v) } : k === "badges" && { v: BADGES.map(b => b[0]).filter(b => T(v.v).split(",").includes(b)).join(",") },
   rev: (k, v) => ({ ...(v.ok === 0 || v.ok === 1 ? { ok: v.ok } : {}), ...(v.n ? { n: T(v.n) } : {}) }),
   words: (k, v) => word(k) && { b: Math.min(5, Math.max(0, Math.round(N(v.b)))), d: dated(v.d), ...(v.s ? { s: T(v.s) } : {}) },
   q: (k, v) => QUIZ[k] && { ok: N(v.ok), n: N(v.n) },
-  days: (k, v) => /^\d{4}-\d\d-\d\d$/.test(k) && Object.fromEntries(["quiz", "words", "game", "write", "lab", "case", "call", "duel"].filter(x => v[x]).map(x => [x, N(v[x])])),
+  days: (k, v) => /^\d{4}-\d\d-\d\d$/.test(k) && Object.fromEntries(["quiz", "words", "game", "write", "lab", "case", "call", "duel", ...DAYX].filter(x => v[x]).map(x => [x, N(v[x])])),
   games: (k, v) => GAMES.some(g => g[0] === k) && { best: N(v.best), n: N(v.n), last: N(v.last), ...(v.p == null ? {} : { p: Math.min(100, Math.max(0, N(v.p))) }) },
   done: (k, v) => ({ v: N(v.v) }),
   fc: (k, v) => ({ q: T(v.q), p: Math.min(99, Math.max(1, N(v.p))), c: dated(v.c), ...(v.r === 0 || v.r === 1 ? { r: v.r } : {}), ...(v.del ? { del: true } : {}), ...(v.g ? { g: 1 } : {}) }),
@@ -129,9 +131,11 @@ async function connect() {
 /* ---------- shared facts ---------- */
 const week = () => S.set.week?.v || 1;
 const today = () => S.days[day()] || {};
-const finish = (k, v = 1) => put("days", day(), { [k]: v });
+const TASKS = ["quiz", "words", "game", "write"], full = x => !!x && TASKS.every(k => x[k]);
+const finish = (k, v = 1, more) => { put("days", day(), { [k]: v, ...Object.fromEntries(Object.entries(more || {}).filter(x => x[1])) }); if (full(today()) && !today().wk) put("days", day(), { wk: week() }); };
+// A completed day has all four tasks. Before the debrief existed, one task was enough, so those days still count.
+const daysDone = () => Object.entries(S.days).filter(([k, x]) => k <= "2026-12-23" || full(x)).length, daysIn = w => Object.values(S.days).filter(x => x.wk === w && full(x)).length;
 const dayNo = () => Math.floor(Date.parse(day() + "T12:00Z") / 864e5);
-const streak = () => { let n = 0, o = S.days[day()] ? 0 : -1; while (S.days[day(o)]) { n++; o--; } return n; };
 const seen = () => WORDS.filter(w => S.words[w[0]]);
 const due = () => WORDS.filter(w => S.words[w[0]]?.d <= day());
 const track = () => S.set.track?.v || "all", sectorOf = () => TRACKS.find(t => t.id === track()) || TRACKS[0];
@@ -173,7 +177,7 @@ const focusLine = () => { const f = focusToday(); if (!f) return ""; const l = [
 const TABS = [["today", "Today", "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"], ["program", "Program", "M4 19c4 0 3-7 8-7s3-7 8-7M4 19h.01M20 5h.01"], ["games", "Games", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 1v4M12 19v4M1 12h4M19 12h4"], ["labs", "Labs", "M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7.5 15h9"], ["words", "Words", "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h4"], ["write", "Write", "M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"]];
 const PICS = [["Today", "Britain, Ireland and their neighbours at night"], ["Program", "sandbanks in the outer Thames Estuary"], ["Games", "fields in the Fens, eastern England"], ["Labs", "the port of Rotterdam and the Dutch delta"], ["Words", "tidal channels in the Wash"], ["Write", "a glacier lake in Iceland"]];
 let tab = "today", sub = null, act = null, tick = 0, filter = -1, find = "", ui = {};
-const go = (t, s = null) => { tab = t; sub = s; act = null; ui.won = ""; clearInterval(tick); if (location.hash.slice(1) !== t) location.hash = t; render(); };
+const go = (t, s = null) => { tab = t; sub = s; act = null; ui.won = ""; clearInterval(tick); if (location.hash.slice(1) !== t) location.hash = t; if (t === "today" && !s && tour < 0) act = moments(); render(); };
 addEventListener("hashchange", () => { const h = location.hash.slice(1); if (takePlay(h)) return render(); if (h === "review") { tourStop(); return go("program", "review"); } if (takeMark(h)) return; if (TABS.some(t => t[0] === h) && h !== tab) { tourStop(); tab = h; sub = null; act = null; clearInterval(tick); render(); } });
 // Puts each page's title on the section's picture and everything else on a plain sheet, so long text never sits on an image.
 function dress() {
@@ -181,7 +185,7 @@ function dress() {
   const sheet = document.createElement("div"), first = main.firstElementChild; sheet.className = "sheet";
   if (first.classList.contains("hero")) { sheet.append(...[...main.children].slice(1)); main.append(sheet); return; }
   const mast = document.createElement("div"), pad = [...first.children], h = pad.findIndex(e => e.tagName === "H1"), after = pad[h + 1];
-  const n = act ? +pad[0].classList.contains("top") : h + 1 + (after?.tagName === "P" && !after.className ? 1 : 0);
+  const n = act ? pad[0].classList.contains("top") + (act.k === "debrief") : h + 1 + (after?.tagName === "P" && !after.className ? 1 : 0);
   mast.className = first.className + " mast"; if (first.classList.contains("narrow")) sheet.classList.add("narrow");
   mast.append(...pad.slice(0, n)); sheet.append(first); main.append(mast, sheet);
 }
@@ -292,8 +296,8 @@ const VIEW = {
     const end = (k, t) => d[k] ? "Done" : t;
     return `<div class="hero"><div class="in"><div class="pad"><p>Week ${week()} of 12, ${PHASES[w.p].toLowerCase()}${track() === "all" ? "" : `, ${sectorOf().n.toLowerCase()} track`}</p><h1>${w.t}</h1><p>${n === 4 ? "All four of today’s tasks are done." : `${plural(4 - n, "task")} left today, about ${[0, 6, 12, 17, 22][4 - n]} minutes.`}</p></div>${map()}</div></div>
     ${startCard()}${PHONE && Object.keys(S.days).length > 4 && (!copied() || copied() < day(-14)) ? `<div class="pad" style="padding-bottom:0"><p class="note">Your progress is only on this device. <button class="txt inl" data-a="phone">Save a copy</button></p></div>` : ""}
-    <div class="pad cols"><section><h2>Today</h2>${focusLine()}<ul class="rows" id="tasks">${row("quiz", "", "Daily quiz", "Eight questions on the program, the yardstick and your words", d.quiz ? `${d.quiz - 1} of 8` : "Start", d.quiz)}${row("study", "", "Words", nw ? `${due().length} to review, ${nw} new` : `${due().length} to review`, end("words", "Start"), d.words)}${row("game", g[0], "Game: " + g[1], g[2], end("game", "Play"), d.game)}${row("drill", dr.id, "Write: " + dr.t, `Up to ${dr.max} words`, end("write", "Write"), d.write)}</ul><h2>The Lantern case</h2><ul class="rows">${row("case2", "", storyRow()[0], storyRow()[1], storyRow()[2], storyRow()[3])}</ul></section>
-    <section><h2>This week</h2><ul class="rows">${row("week", week(), "Study and work", w.work[0], "Open")}${row("forecasts", "", "Forecast log", "Five short-range questions a week", `${Object.values(S.fc).filter(f => !f.del && !f.g && f.r == null).length} open`)}</ul><h2>Your progress</h2>${ui.won || ""}${rankRow()}<ul class="week7">${[-6, -5, -4, -3, -2, -1, 0].map(o => `<li>${new Date(day(o) + "T12:00").toLocaleDateString("en-GB", { weekday: "short" })}<i class="${S.days[day(o)] ? "on" : ""}"></i><span class="sr">${S.days[day(o)] ? "practised" : "no practice"}</span></li>`).join("")}</ul><p class="soft" style="margin-top:10px">${streak() ? `${plural(streak(), "day")} in a row with at least one task.` : "Finish one task to start a run."}</p></section></div>
+    <div class="pad cols"><section><h2>Today</h2>${n === 4 ? `<p><button class="go" data-a="debrief">See today’s debrief</button></p>` : focusLine()}<ul class="rows" id="tasks">${row("quiz", "", "Daily quiz", "Eight questions on the program, the yardstick and your words", d.quiz ? `${d.quiz - 1} of 8` : "Start", d.quiz)}${row("study", "", "Words", nw ? `${due().length} to review, ${nw} new` : `${due().length} to review`, end("words", "Start"), d.words)}${row("game", g[0], "Game: " + g[1], g[2], end("game", "Play"), d.game)}${row("drill", dr.id, "Write: " + dr.t, `Up to ${dr.max} words`, end("write", "Write"), d.write)}</ul><h2>The Lantern case</h2><ul class="rows">${row("case2", "", storyRow()[0], storyRow()[1], storyRow()[2], storyRow()[3])}</ul></section>
+    <section><h2>This week</h2><ul class="rows">${row("week", week(), "Study and work", w.work[0], "Open")}${row("forecasts", "", "Forecast log", "Five short-range questions a week", `${Object.values(S.fc).filter(f => !f.del && !f.g && f.r == null).length} open`)}</ul><h2>Your progress</h2>${ui.won || ""}${rankRow()}<ul class="week7">${[-6, -5, -4, -3, -2, -1, 0].map(o => `<li>${new Date(day(o) + "T12:00").toLocaleDateString("en-GB", { weekday: "short" })}<i class="${S.days[day(o)] ? "on" : ""}"></i><span class="sr">${S.days[day(o)] ? "practised" : "no practice"}</span></li>`).join("")}</ul><p class="soft" style="margin-top:10px">${daysDone() ? `${plural(daysDone(), "day")} completed.` : "Finish today’s four tasks to complete your first day."} A day off never takes any away.</p></section></div>
     <div class="pad" style="padding-top:0">${fold("more", `If you have more time${callsDue().length ? ` (${plural(callsDue().length, "call")} to score)` : ""}`, `<ul class="rows">${row("call", "", "Call it", callsDue().length ? `${plural(callsDue().length, "call")} ready to score` : "Say how likely three small events are tomorrow", d.call ? "Done" : "Play", d.call)}${row("game", "fake", "Spot the fake", "One of four reports was planted. Find it", S.games.fake ? `Best ${S.games.fake.best}%` : "Play")}${row("game", "flash", "Beat the clock", "Brief your boss within two minutes", S.games.flash ? `Best ${S.games.flash.best}%` : "Play")}${row("duel", "", "Challenge a colleague", "Send a link to the same eight questions", "Open")}${row("labs", "", "Discipline labs", CASES.find(c => c.id === track()) ? "Nine disciplines, and a case for your sector" : "Try OSINT, imagery, signals and more on a case", "Open")}</ul>`)}</div>`;
   },
   program() {
@@ -482,6 +486,7 @@ const START = {
 const startGame = k => { act = { k, game: 1, i: 0, s: 0, max: 0, a: null, ...START[k]() }; };
 const overlay = (y, v) => `<div class="yard" role="img" aria-label="${y[0]} covers ${y[1]} to ${y[2]} percent"><i style="left:${y[1]}%;width:${y[2] - y[1]}%"></i><u style="left:${v}%"></u></div><div class="ends"><span>0%</span><span>50%</span><span>100%</span></div>`;
 const PLAY = {
+  debrief: a => debriefPage(a),
   quiz(a) { const q = a.qs[a.i]; return top(a.i, a.qs.length) + `<p class="q">${esc(q.q)}</p>` + opts(q.o, q.r, a.a) + (a.a == null ? a.place ? `<button class="txt" data-a="pick" data-v="-1">I’m not sure</button>` : "" : verdict(a.a === q.r, esc(q.e)) + next(a.i + 1 < a.qs.length ? "Next" : "See my score")); },
   words(a) {
     const s = a.steps[a.i], w = word(s.teach || s.w || s.use);
@@ -525,21 +530,23 @@ const PLAY = {
     if (d) return h + verdict(a.a, s.k === "ask" ? `${a.sel.filter(i => s.items[i][2]).length} of your four questions were strong. Open, neutral questions that ask how he knows get the most.` : s.e) + next(a.i + 1 < L1.steps.length ? "Next" : "Finish the lab");
     return h + (/multi|order|slide|place/.test(s.k) ? `<button class="go" data-a="lsub" ${/multi/.test(s.k) && !a.sel.length || s.k === "order" && a.sel.length < s.items.length ? "disabled" : ""}>Lock it in</button>` : "");
   },
-  end(a) { return `<h1>${a.title}</h1><p class="big">${a.big}</p><p>${a.text}</p>${a.won || ""}${a.miss?.length ? `<h2>Look at these again</h2><ul>${a.miss.map(m => `<li>${m}</li>`).join("")}</ul>` : ""}<div class="acts"><button class="go" data-a="quit">Finish</button><button data-a="again" data-v="${a.from}">Go again</button></div>${a.from.startsWith("lab:") ? `<ul class="rows">${row(LABS.find(l => l.id === a.from.slice(4)).case ? "case" : "labs", LABS.find(l => l.id === a.from.slice(4)).case || "", "More labs", `${labsDone(caseOf(LABS.find(l => l.id === a.from.slice(4))))} of ${findings(caseOf(LABS.find(l => l.id === a.from.slice(4)))).length} findings in this case file`, "Open")}</ul>` : ""}`; }
+  end(a) { return `<h1>${a.title}</h1><p class="big">${a.big}</p><p>${a.text}</p>${a.won || ""}${a.miss?.length ? `<h2>Look at these again</h2><ul>${a.miss.map(m => `<li>${m}</li>`).join("")}</ul>` : ""}<div class="acts"><button class="go" data-a="quit">${dayDue() ? "Finish the day" : "Finish"}</button><button data-a="again" data-v="${a.from}">Go again</button></div>${a.from.startsWith("lab:") ? `<ul class="rows">${row(LABS.find(l => l.id === a.from.slice(4)).case ? "case" : "labs", LABS.find(l => l.id === a.from.slice(4)).case || "", "More labs", `${labsDone(caseOf(LABS.find(l => l.id === a.from.slice(4))))} of ${findings(caseOf(LABS.find(l => l.id === a.from.slice(4)))).length} findings in this case file`, "Open")}</ul>` : ""}`; }
 };
 function wrap(a) {
   const say2 = p => p >= 90 ? "Strong round." : p >= 60 ? "Good. Another round would settle it." : "Worth another go. The explanations are the lesson.";
   if (a.duel) { put("duel", a.duel, { m: a.m || 0 }); finish("duel"); ui.duel = { ...(ui.duel?.ids === a.duel ? ui.duel : {}), ids: a.duel }; act = null; tab = "games"; sub = "duel"; return; }
   if (a.place) { put("set", "place", { v: AREAS.map((_, i) => 2 - (a.miss || []).filter(m => m >> 1 === i).length).join("") }); newFocus(); ui.placed = 1; act = null; tab = "program"; sub = "skills"; return; }
   if (a.k === "quiz") {
-    const n = a.qs.length; if (a.daily) { if (!(today().quiz > a.s + 1)) finish("quiz", a.s + 1); } else put("done", "test" + a.w, { v: a.s + 1 });
+    const n = a.qs.length; if (a.ar) { const t = today(); a.ar.fix = (a.ar.fix || 0); for (const k in a.ar) a.ar[k] += t[k] || 0; }
+    if (a.daily) finish("quiz", Math.max(today().quiz || 0, a.s + 1), a.ar); else put("done", "test" + a.w, { v: a.s + 1 });
     act = { k: "end", from: a.daily ? "quiz" : "test" + a.w, title: a.daily ? "Daily quiz done" : `Week ${a.w} test done`, big: `${a.s} of ${n}`, text: say2(a.s / n * 100) + " Missed questions come back sooner.", miss: (a.miss || []).map(i => `<b>${esc(a.qs[i].q)}</b> ${esc(a.qs[i].o[a.qs[i].r])}.`) };
   } else if (a.k === "lab") {
     const l = LABS.find(x => x.id === a.id), n = l.steps.length; finish("lab"); put("done", "lab-" + a.id, { v: Math.max(a.s + 1, S.done["lab-" + a.id]?.v || 0) });
     act = { k: "end", from: "lab:" + a.id, title: l.ab + " lab done", big: `${a.s} of ${n}`, text: l.f ? `<b>Added to your case file:</b> ${l.f}` : "Now write the judgement. You will find it on the case page, under “Write the judgement”." };
-  } else if (a.k === "words") { finish("words"); act = { k: "end", from: "words", title: "Words done", big: `${a.s} of ${a.n}`, text: "right first time. Use one of them in today’s writing drill to fix it in memory." }; }
+  } else if (a.k === "words") { finish("words", 1, { ws: a.s, wn: a.n }); act = { k: "end", from: "words", title: "Words done", big: `${a.s} of ${a.n}`, text: "right first time. Use one of them in today’s writing drill to fix it in memory." }; }
   else {
-    const p = a.k === "swap" ? Math.min(100, Math.round(a.right / 15 * 100)) : Math.round(a.s / a.max * 100); finish("game");
+    const p = a.k === "swap" ? Math.min(100, Math.round(a.right / 15 * 100)) : Math.round(a.s / a.max * 100), was = S.games[a.k]?.p, t = today();
+    finish("game", 1, was != null && p - was > (t.gp || 0) - (t.gw || 0) ? { gi: GAMES.findIndex(g => g[0] === a.k) + 1, gw: was, gp: p } : {});
     put("games", a.k, { best: Math.max(p, S.games[a.k]?.best || 0), p, n: (S.games[a.k]?.n || 0) + 1, ...(a.k === "ach" || a.k === "flash" ? { last: a.c } : a.k === "fake" ? { last: a.rounds[0] } : {}) });
     act = { k: "end", from: a.k, title: GAMES.find(g => g[0] === a.k)[1], big: a.k === "swap" ? `${a.right} right` : p + "%", text: a.k === "swap" ? "Fifteen in a minute earns 100%." : say2(p) };
   }
@@ -612,8 +619,89 @@ const rankRow = () => { const s = stats(), r = rankNow(s), nx = RANKS[r + 1], le
 function rankPage() {
   const s = stats(), r = rankNow(s), got = badgesNow(s).map(b => b[0]);
   return `<div class="pad narrow">${back("Back to the program")}<h1>${RANKS[r].n}</h1><p>Ranks count accuracy and sound judgement, never speed. Everything you had already done counts, and you cannot lose a rank.</p>${RANKS[r + 1] ? `<h2>Next: ${RANKS[r + 1].n.toLowerCase()}</h2>${needs(s, r + 1)}` : `<p class="note r">You have reached the top rank.</p>`}
+  <p>${plural(daysDone(), "day")} completed, and ${plural(WEEKS.filter((_, i) => daysIn(i + 1) >= 5).length, "case file")} closed. A case file closes after five full days on one week.</p>${r ? `<button data-a="cert">See your certificate</button>` : ""}
   <h2>Badges, ${got.length} of ${BADGES.length}</h2><ul class="badges">${BADGES.map(b => `<li class="${got.includes(b[0]) ? "" : "off"}">${medal(b, got.includes(b[0]))}<b>${b[1]}</b><small>${b[2]}${got.includes(b[0]) ? " Earned." : ""}</small></li>`).join("")}</ul><h2>All ranks</h2><ol>${RANKS.map((x, i) => `<li>${x.n}${i === r ? " (you are here)" : ""}</li>`).join("")}</ol><p class="soft">These ranks belong to this app. They are not job grades or qualifications.</p></div>`;
 }
+
+/* ---------- the daily debrief, the weekly stamp and the rank certificate ---------- */
+const dayDue = () => full(today()) && !today().deb, certDue = () => (S.set.rank?.v || 0) > (S.set.cert?.v || 0);
+const closesWeek = () => { const w = today().wk; return w && daysIn(w) === 5 ? w : 0; };
+// What is waiting to be shown, or null. Each moment opens by itself once.
+function moments() {
+  const l = []; if (dayDue()) l.push("day", ...(closesWeek() ? ["week"] : [])); if (certDue()) l.push("cert");
+  return l.length ? { k: "debrief", i: 0, l } : null;
+}
+const dayNote = () => dayDue() ? `<div class="note r"><p><b>That is all four of today’s tasks.</b> Read your feedback first, then finish the day.</p><button class="go" data-a="quit">Finish the day</button></div>` : "";
+const draftToday = () => DRILLS.find(d => S.drafts[d.id]?.day === day() && S.drafts[d.id].text), paperToday = () => PAPERS.find(p => S.papers[p.id]?.day === day());
+const areasToday = () => { const t = today(); return AREAS.map((a, i) => ({ ...a, k: t["n" + i] || 0, ok: t["r" + i] || 0 })).filter(a => a.k); };
+// Every line below rests on something recorded today. If nothing stands out, the comment is neutral.
+function comment() {
+  const t = today(), d = draftToday(), p = paperToday(), v = dayNo() >> 1 & 1, q = (t.quiz || 1) - 1, l = [], add = (k, a, b) => l.push([k, v ? a : b]);
+  if (t.fix) add("vance", t.fix > 1 ? `You got ${t.fix} questions right that had caught you out before. That is how people get good.` : "You got a question right that had caught you out before. That is how people get good.", `${t.fix > 1 ? `${t.fix} old mistakes` : "An old mistake"}, put right today. I wish my invoices went that way.`);
+  if (d && d.needs.includes("prob") && review(d, S.drafts[d.id].text).c[0][0] && /first sentence carries/.test(review(d, S.drafts[d.id].text).c.map(x => x[1]).join())) add("roake", "You put your judgement in the first sentence today. That is where my crews need it.", "Your judgement came first in today’s writing. I could have acted on it.");
+  if (d && isClean(d)) add("harrow", "I looked for loose wording in your draft today and found nothing to circle.", "Your draft passed every wording check. Most people’s don’t.");
+  if (q >= 7) add("harrow", `${q} out of 8 on the quiz. I would have you on my inquiry.`, `${q} out of 8 today. I asked how you knew, and you did.`);
+  if (t.gi && t.gp > t.gw) add("roake", `${GAMES[t.gi - 1][1]}: ${t.gp}%, up from ${t.gw}%. I notice that sort of thing.`, `Up from ${t.gw}% to ${t.gp}% in ${GAMES[t.gi - 1][1]}. Keep that heading.`);
+  if (p) add("roake", "You worked on a full paper today. That is the real job.", "A longer paper, on top of everything else. Noted.");
+  if (t.wn > 3 && t.ws === t.wn) add("vance", "Every word right first time today. Now use one of them on me.", `All ${t.wn} words right first time. I had to look one up.`);
+  if (!l.length) q < 5 ? add("harrow", "A hard quiz today, and you finished the day anyway. That counts with me.", "Not your best quiz, and you still did all four. I can work with that.") : add("vance", "All four done. Now go and do something else.", "Four tasks, finished. I like people who finish.");
+  return l[dayNo() % l.length];
+}
+function sharper() {
+  const t = today(), best = areasToday().filter(a => a.k > 1 && a.ok === a.k).sort((a, b) => b.k - a.k)[0], d = draftToday();
+  if (t.fix) return ["Sharper today", `You got <b>${t.fix > 1 ? t.fix + " questions" : "a question"}</b> right that you had missed before.`];
+  if (t.gi && t.gp > t.gw) return ["Sharper today", `<b>${GAMES[t.gi - 1][1]}</b> went up from ${t.gw}% to ${t.gp}%.`];
+  if (best) return ["Strongest today", `<b>${best.n}</b>. You got ${best.k === 2 ? "both" : `all ${best.k}`} questions right.`];
+  if (t.wn > 1 && t.ws / t.wn >= .75) return ["Strongest today", `<b>Vocabulary</b>. You got ${t.ws} of ${t.wn} words right first time.`];
+  return ["What you did today", `You finished all four tasks${d ? `, and wrote ${plural(count(S.drafts[d.id].text), "word")}` : ""}.`];
+}
+function practise() {
+  const game = a => a.g.length ? ` The game ${GAMES.find(g => g[0] === a.g[0])[1]} is good practice for this.` : a.l ? " Any lab is good practice for this." : "", miss = areasToday().map(a => ({ ...a, x: a.k - a.ok })).filter(a => a.x).sort((a, b) => b.x - a.x)[0], d = draftToday(), bad = d && review(d, S.drafts[d.id].text).c.find(x => !x[0]), w = weakest();
+  const missed = () => `<b>${miss.n}</b>. You missed ${miss.x} of ${plural(miss.k, "question")} today.${game(miss)}`;
+  if (miss?.x > 1) return missed();
+  if (bad) return `<b>Your writing</b>. ${bad[1]}`;
+  if (miss) return missed();
+  return w ? `<b>${w.n}</b>. Your score for this is still under 75%.${game(w)}` : "Nothing stands out as weak today. When you have time, try one of the longer papers under Write.";
+}
+// How close each badge is. The four Lantern badges are left out, because a hint would give the story away.
+function nextBadge() {
+  const s = stats(), got = badgesNow(s).map(b => b[0]), best = k => [s.best(k) / 100, S.games[k] ? `Your best so far is ${s.best(k)}%.` : "You have not played it yet."], n = (h, w, t) => [Math.min(h / w, .99), `${h} of ${w} ${t}`];
+  const how = { yard: () => best("yard"), ach: () => best("ach"), fake: () => best("fake"), flash: () => best("flash"), source: () => [(Math.min(s.best("grade") / 90, 1) + s.best("echo") / 100) / 2, `Your best so far: Grade it ${s.best("grade")}%, Echo check ${s.best("echo")}%.`], lead: () => n(s.lead, 10, "drills so far."), nine: () => n(s.nine, 9, "labs so far."), calib: () => s.fc < 20 ? n(s.fc, 20, "forecasts scored.") : [Math.min(.99, .2 / s.brier), `Your average is ${s.brier.toFixed(2)}.`] };
+  const x = BADGES.filter(b => how[b[0]] && !got.includes(b[0])).map(b => [b, ...how[b[0]]()]).sort((a, b) => b[1] - a[1])[0];
+  if (!x) return `<p>${got.length === BADGES.length ? "You have earned every badge." : "The only badges left are hidden in the Lantern case."}</p>`;
+  return `<div class="says">${medal(x[0], 0)}<div style="flex:1"><p><b>${x[0][1]}</b><br>${x[0][2]} ${x[2]}</p><span class="bar" aria-hidden="true" style="display:block;margin-top:8px"><i style="width:${x[1] * 100}%"></i></span></div></div>`;
+}
+function teaser() {
+  const n = told(), last = SERIAL[n - 1];
+  if (n >= SERIAL.length) return ["Tomorrow", `The Lantern case is closed, so tomorrow starts with the quiz. ${callsToday().some(i => S.fc[`c${day()}-${i}`]) ? "Your Call it answers will be ready to score in the evening." : "If you want something to look forward to, make three forecasts in Call it."}`];
+  if (storyOpen()) return ["Waiting in the Lantern case", TEASE[n] || `You gave ${S.story[n - 1].p}% to this: “${last[2]}” The answer is in.`, 1];
+  return ["Tomorrow in the Lantern case", TEASE[n] || `You gave ${S.story[n - 1].p}% to this: “${last[2]}” Tomorrow you find out if it happened.`];
+}
+const BARS = [20, 34, 48, 62, 76, 90, 104], bars = () => `<svg class="risebars" viewBox="0 0 132 108" aria-hidden="true">${BARS.map((h, i) => `<rect x="${i * 20}" y="${106 - h}" width="12" height="${h}" rx="3" style="--i:${i}" ${i === 5 ? 'class="lit"' : ""}/>`).join("")}</svg>`;
+const MOMENT = {
+  day() {
+    const w = today().wk || week(), [who, line] = comment(), [h, t] = sharper(), z = teaser(), n = daysDone();
+    return [`<p>Week ${w}, day ${Math.max(1, daysIn(w))}</p><h1>Day complete</h1>${bars()}<p><b>${plural(n, "day")} completed</b></p>`,
+      `<div class="says big2">${face(who)}<p><b>${CAST[who].n}</b><br>“${line}”</p></div><h2>${h}</h2><p>${t}</p><h2>Practise next</h2><p>${practise()}</p><h2>Next badge</h2>${nextBadge()}<div class="lantern"><h2>${z[0]}</h2><p>${z[1]}</p>${z[2] && act.l.length === 1 ? `<button data-a="read">Read it now</button>` : ""}</div>`];
+  },
+  week() {
+    const w = closesWeek() || week(), d = Object.values(S.days).filter(x => x.wk === w && full(x)), q = d.reduce((s, x) => s + x.quiz - 1, 0), test = S.done["test" + w]?.v;
+    return [`<p>Five days completed</p><h1>Week ${w} closed</h1>`,
+      `<div class="file"><p class="tab">Week ${w}</p><p><b>${WEEKS[w - 1].t}</b></p><dl><dt>Quiz answers right</dt><dd>${q} of ${d.length * 8}</dd><dt>Days completed</dt><dd>${daysDone()}</dd><dt>Week test</dt><dd>${test ? `${test - 1} of 7` : "Not taken yet"}</dd></dl><p class="stamp">Case file closed</p></div><p>${!test ? "Take the week test when you are ready. You will find it on the week’s page." : ""} ${WEEKS[w - 1].gate ? "This week ends with a gate, so ask your mentor to mark your work before you move on." : ""}</p>${w === week() && w < 12 ? `<div class="acts"><button data-a="weekgo" data-v="${w + 1}">Move on to week ${w + 1}</button></div>` : ""}`];
+  },
+  cert() {
+    const r = S.set.rank?.v || 0;
+    return [`<p>You have earned a new rank</p><h1>${RANKS[r].n}</h1>`,
+      `<div class="cert"><svg viewBox="0 0 180 180" aria-hidden="true"><rect width="180" height="180" rx="36" fill="#0f2a43"/>${[20, 34, 48, 62, 76, 104, 90].map((h, i) => `<rect x="${[30, 48, 66, 84, 102, 138, 120][i]}" y="${142 - h}" width="12" height="${h}" rx="3" fill="${i === 6 ? "#f5b83d" : "#7f9bb3"}"/>`).join("")}</svg><p>Highly Likely</p><h2>Certificate of rank</h2><p class="rk">${RANKS[r].n}</p><ul>${RANKS[r].need(stats()).map(([t, h]) => `<li>${t}: ${h}</li>`).join("")}</ul><p>${nice(new Date(S.set.rank?.t || Date.now()).toLocaleDateString("sv"))}</p></div><p class="soft">This rank belongs to this app. It is not a job grade or a qualification. You can see the certificate again under Program, Rank and badges.</p>`];
+  }
+};
+function debriefPage(a) {
+  const k = a.l[a.i], [head, body] = MOMENT[k](), more = a.i < a.l.length - 1;
+  if (k === "day" && !today().deb) put("days", day(), { deb: 1, ...(today().wk ? {} : { wk: week() }) });
+  if (k === "cert" && certDue()) put("set", "cert", { v: S.set.rank.v });
+  return `<div class="top"><button data-a="quit">Close</button></div><div class="dayhead">${head}</div>${body}<button class="go" id="next" data-a="dstep">${more ? "Next" : "Done"}</button>`;
+}
+addEventListener("keydown", e => { if (e.key === "Escape" && act?.k === "debrief") DO.quit(); });
 
 /* ---------- Call it: quick forecasts about tomorrow ---------- */
 const quick = () => Object.entries(S.fc).filter(([, f]) => f.g && !f.del);
@@ -868,7 +956,7 @@ const DO = {
   sector: v => v ? (put("set", "track", { v }), ui.pick = 0, render(true), say("Sector saved")) : go("program", "sector"),
   skills: () => go("program", "skills"), remind: () => go("program", "remind"), text: v => v ? (put("set", "text", { v }), render(true), document.querySelector(`[data-a=text][data-v=${v}]`).focus({ preventScroll: true }), say("Text size changed")) : go("program", "text"), mark: () => go("program", "mark"), trial: () => go("program", "trial"), paper: v => { ui.checked = null; ui.pmsg = ""; go("write", "paper:" + v); },
   place() { startPlace(); render(); },
-  pcheck(v) { const p = paper(v), t = paperText(p); if (count(t) < p.min) { $("derr").textContent = `Write at least ${p.min} words in all, then check it.`; return; } $("derr").textContent = ""; ui.checked = "paper:" + v; put("papers", v, { day: day() }); finish("write"); $("result").innerHTML = award() + paperResult(p); $("result").scrollIntoView({ block: "start" }); say("Checked"); },
+  pcheck(v) { const p = paper(v), t = paperText(p); if (count(t) < p.min) { $("derr").textContent = `Write at least ${p.min} words in all, then check it.`; return; } $("derr").textContent = ""; ui.checked = "paper:" + v; put("papers", v, { day: day() }); finish("write"); $("result").innerHTML = award() + dayNote() + paperResult(p); $("result").scrollIntoView({ block: "start" }); say("Checked"); },
   pself(v, b) { const [r, l] = b.dataset.m.split(":"), p = paper(v), m = { ...S.papers[v]?.m }, n = p.rows[r]; m[n] === +l ? delete m[n] : m[n] = +l; put("papers", v, { m }); $("pself").innerHTML = markRows(p, m, "pself"); document.querySelector(`[data-a=pself][data-m="${b.dataset.m}"]`)?.focus({ preventScroll: true }); },
   async pcopy(v) { await copyText(await paperMsg(paper(v)), $("smsg2"), "Copied. Paste it into a message to your mentor."); },
   async pfile(v) { await sendText("Highly Likely paper", await paperFile(paper(v)), `highly-likely-${v}.txt`, $("smsg2")); },
@@ -885,7 +973,11 @@ const DO = {
   rv(v, b) { const ok = +b.dataset.m; if (S.rev[v]?.ok === ok) { S.rev[v] = { n: S.rev[v].n }; put("rev", v, {}); } else put("rev", v, { ok }); const c = b.closest(".rev"); c.outerHTML = revCard(revItems().find(x => x.id === v)); document.querySelector(ok ? `[data-a=rv][data-v="${v}"][data-m="1"]` : `[data-r="${v}"]`)?.focus({ preventScroll: true }); },
   rbasis(v) { ui.basis = v; render(true); }, async rcopy() { await copyText(revReport(), $("rmsg"), "Copied. Paste it into a message or an email."); }, async rfile() { await sendText("Highly Likely review", revReport(), `highly-likely-review-${day()}.txt`, $("rmsg")); },
   async mcopy() { await copyText(mentorText(), $("mmsg"), "Copied. Paste it into a message to your mentor."); }, async mfile() { await sendText("Highly Likely progress report", mentorText(), `progress-report-${day()}.txt`, $("mmsg")); }, drill: v => { ui.checked = null; go("write", v); },
-  quit() { act = null; clearInterval(tick); render(); },
+  quit() { const was = act?.k; act = null; clearInterval(tick); if (was === "debrief") return go("today"); act = moments(); render(); },
+  debrief() { act = { k: "debrief", i: 0, l: ["day", ...(closesWeek() ? ["week"] : [])] }; render(); },
+  dstep() { act.i++; if (act.i < act.l.length) render(); else DO.quit(); },
+  weekgo(v) { put("set", "week", { v: +v }); DO.dstep(); },
+  cert() { act = { k: "debrief", i: 0, l: ["cert"] }; render(); },
   quiz() { startQuiz(); render(); }, study() { startWords(); render(); }, game(v) { startGame(v); render(); },
   test(v) { act = { k: "quiz", w: +v, i: 0, s: 0, a: null, qs: shuf(QUIZ.map((q, i) => i).filter(i => QUIZ[i][0] === +v && i < 84)).map(fromBank) }; render(); },
   again(v) { if (v === "quiz") DO.quiz(); else if (v === "words") DO.study(); else if (v.startsWith("lab:")) DO.labgo(v.slice(4)); else if (v.startsWith("test")) DO.test(v.slice(4)); else DO.game(v); },
@@ -900,7 +992,9 @@ const DO = {
     const a = act; v = +v;
     if (a.k === "swap") { const q = a.qs[a.i % a.qs.length], ok = v === q.r; if (ok) a.right++; a.last = `${ok ? "Right" : "No"}: “${q.q}” becomes “${q.o[q.r]}”.`; a.i++; render(true); clock(); return; }
     if (a.a != null) return; a.a = v; let ok;
-    if (a.k === "quiz") { const q = a.qs[a.i]; ok = v === q.r; if (ok) { a.s++; if (a.duel) a.m |= 1 << a.i; } else (a.miss ||= []).push(a.i); if (q.id !== "" && !(a.place && !ok && S.q[q.id]?.ok)) put("q", q.id, { ok: ok ? 1 : 0, n: (S.q[q.id]?.n || 0) + 1 }); }
+    if (a.k === "quiz") { const q = a.qs[a.i]; ok = v === q.r; if (ok) { a.s++; if (a.duel) a.m |= 1 << a.i; } else (a.miss ||= []).push(a.i);
+      if (a.daily && q.id !== "") { const i = AREAS.findIndex(x => x.w.includes(QUIZ[q.id][0])), ar = a.ar ||= {}, up = (k, y) => { ar[k] = (ar[k] || 0) + y; }; up("n" + i, 1); up("r" + i, +ok); up("fix", +(ok && !!S.q[q.id] && !S.q[q.id].ok)); }
+      if (q.id !== "" && !(a.place && !ok && S.q[q.id]?.ok)) put("q", q.id, { ok: ok ? 1 : 0, n: (S.q[q.id]?.n || 0) + 1 }); }
     else if (a.k === "words") {
       const s = a.steps[a.i], r = S.words[s.w], due1 = !r || r.d <= day(); ok = v === s.r;
       if (!s.again) { if (ok) { a.s++; if (due1) { const b = Math.min((r?.b ?? -1) + 1, 5); put("words", s.w, { b, d: day([1, 2, 4, 8, 16, 35][b]) }); } } else put("words", s.w, { b: 0, d: day(1) }); }
@@ -923,13 +1017,13 @@ const DO = {
   filter(v) { filter = +v; render(true); document.querySelector(`[data-a=filter][data-v="${v}"]`)?.focus({ preventScroll: true }); },
   setweek(v) { put("set", "week", { v: +v }); go("today"); },
   mark(v, b) { const m = +b.dataset.m; put("done", v, { v: S.done[v]?.v === m ? 0 : m }); render(true); document.querySelector(`[data-v="${v}"][data-m="${m}"]`)?.focus({ preventScroll: true }); },
-  check(v) { const d = DRILLS.find(x => x.id === v), t = $("draft").value; if (count(t) < d.min) { $("derr").textContent = `Write at least ${d.min} words, then check it.`; return; } $("derr").textContent = ""; ui.checked = v; put("drafts", v, { text: t, day: day() }); finish("write"); $("result").innerHTML = award() + result(d, t); $("self").innerHTML = selfMark(d); $("result").scrollIntoView({ block: "start" }); },
+  check(v) { const d = DRILLS.find(x => x.id === v), t = $("draft").value; if (count(t) < d.min) { $("derr").textContent = `Write at least ${d.min} words, then check it.`; return; } $("derr").textContent = ""; ui.checked = v; put("drafts", v, { text: t, day: day() }); finish("write"); $("result").innerHTML = award() + dayNote() + result(d, t); $("self").innerHTML = selfMark(d); $("result").scrollIntoView({ block: "start" }); },
   ask: (v, b) => ask(DRILLS.find(x => x.id === v), b),
   fadd() { const q = $("fq").value.trim(), c = $("fc").value; if (count(q) < 3) { $("ferr").textContent = "Write a question that will have a yes or no answer."; return; } if (!c || c < day()) { $("ferr").textContent = "Choose a closing date from today onwards."; return; } put("fc", "f" + Date.now().toString(36), { q, p: +$("fp").value, c }); ui.f = null; render(true); say("Forecast saved"); },
   res(v, b) { put("fc", v, { r: +b.dataset.m }); award(); render(true); },
   fdel(v) { if (ui.del === v) { put("fc", v, { del: true }); ui.del = null; } else ui.del = v; render(true); },
   reset() { ui.reset = 1; render(true); }, resetNo() { ui.reset = 0; render(true); },
-  resetYes() { const t = Date.now(); ui = {}; put("set", "epoch", { v: t }); put("set", "week", { v: 1 }); if (S.set.rank) put("set", "rank", { v: 0 }); if (S.set.badges) put("set", "badges", { v: "" }); if (S.set.tour) put("set", "tour", { v: 0 }); ["reflect", "place", "start", ...TRIAL.map(q => "tf-" + q[0])].forEach(k => { if (S.set[k]) put("set", k, { v: "" }); }); newFocus(); prune(); NAMES.forEach(n => dirty.add(n)); keep(); go("today"); }
+  resetYes() { const t = Date.now(); ui = {}; put("set", "epoch", { v: t }); put("set", "week", { v: 1 }); if (S.set.rank) put("set", "rank", { v: 0 }); if (S.set.badges) put("set", "badges", { v: "" }); if (S.set.tour) put("set", "tour", { v: 0 }); ["reflect", "place", "start", "cert", ...TRIAL.map(q => "tf-" + q[0])].forEach(k => { if (S.set[k]) put("set", k, { v: "" }); }); newFocus(); prune(); NAMES.forEach(n => dirty.add(n)); keep(); go("today"); }
 };
 document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled) DO[b.dataset.a](b.dataset.v, b); });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("g[data-a]")) { e.preventDefault(); DO[e.target.dataset.a](e.target.dataset.v); } });
