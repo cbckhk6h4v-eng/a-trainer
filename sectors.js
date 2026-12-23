@@ -202,7 +202,7 @@ Object.entries(TW).forEach(([tr, l], g) => l.forEach(w => { const e = [w[0], w[1
 ["Enemy armour will [[definitely|(use a yardstick term)|No one can be sure of this.]] cross [[shortly|by 14 May|A commander needs a time.]]. Imagery shows [[a number of|eight|Give the count.]] bridging lorries at the depot.","A commander needs a time, a count and a probability.","military"],
 ["The supplier is [[in trouble|unable to cover its short-term debts (give the figures)|Vague and informal.]]. [[Experts say|One trade journalist says|Which experts?]] it [[could|is likely to|“Could” gives no probability.]] lose its largest customer by June.","A board can act on figures, a named source and a probability.","corporate"]
 ].forEach(x => REDPEN.push(x));
-[{t:"Did a man sell stolen tools at the Fenmere market?",r:["A stallholder’s statement that she saw him selling drills","The market’s own camera footage","A neighbourhood post: “My aunt has a stall and saw him”","A caller who says he read the neighbourhood post"],n:2,w:"The footage is one source. The post and the caller lead back to the stallholder, who is most likely the aunt. Check that link.",tr:"police"},
+[{t:"Did a man sell stolen tools at the Fenmere market?",r:["A statement from the woman who runs the drill stall: she saw him selling","The market’s own camera footage","A neighbourhood post: “My aunt runs the drill stall. She saw him”","A caller who says he read the neighbourhood post"],n:2,w:"The footage is one source. The post and the caller both go back to that same stallholder.",tr:"police"},
 {t:"Has the third brigade left its barracks?",r:["Satellite image of empty vehicle sheds","A baker near the gate who says his orders have stopped","Allied summary based on the same satellite image","A news site quoting the allied summary"],n:2,w:"The image and the baker know in different ways. The summary and the news site both rest on the image.",tr:"military"},
 {t:"Is Norvane losing its biggest customer?",r:["Trade magazine: “A Norvane manager told us”","Investor blog citing the trade magazine","The customer’s published tender for a new supplier","A rating agency note that lists the magazine as its source"],n:2,w:"The manager and the tender are separate. The blog and the rating note repeat the magazine.",tr:"corporate"}
 ].forEach(x => ECHO.push(x));
@@ -227,7 +227,7 @@ Object.entries(TW).forEach(([tr, l], g) => l.forEach(w => { const e = [w[0], w[1
 ].forEach(x => ACH.push(x));
 [["A shop worker, new to police, says he watched two people load stolen drills into a grey van.",2,"A","He has no track record, and he saw it himself.","police"],
 ["A trusted source was told by an associate that tools are sold from a lock-up. Nothing else supports it.",1,"C","The source is reliable, but knows this only at second hand.","police"],
-["A caller with a history of false reports says a rival trader handles stolen goods. A trader’s own stock list, graded A, shows the items.",3,"B","A poor source can still be right. He knows it indirectly, and separate information supports it.","police"]
+["A caller with a history of false reports says a friend told him that a trader handles stolen goods. Officers then find the stolen items on the trader’s own stock list.",3,"B","A poor source can still be right. He heard it second-hand, and separate evidence supports it.","police"]
 ].forEach(x => GRADES.push(x));
 
 // Military grading: [report, source letter, information number, why]

@@ -9,7 +9,7 @@ const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const say = t => { $("live").textContent = t; };
 
 /* ---------- saved progress: groups of entries, each stamped with t; the newest entry wins ---------- */
-const KEY = "analyst-trainer-1", NAMES = ["set", "words", "q", "days", "games", "done", "fc", "drafts", "rev"];
+const KEY = "analyst-trainer-1", NAMES = ["set", "words", "q", "days", "games", "done", "fc", "drafts", "rev", "story", "duel"];
 const S = Object.fromEntries(NAMES.map(n => [n, {}]));
 let store = null, serverRead = false, saveState = "Saved in this browser", timer = 0;
 const dirty = new Set(), busy = new Set();
@@ -19,6 +19,12 @@ function merge(n, other) {
   let changed = false;
   for (const [k, b] of Object.entries(other || {})) {
     const a = S[n][k];
+    if (n === "set" && (k === "rank" || k === "badges")) { // never lost when two devices meet, except by clearing progress
+      const cut = Math.max(epoch(), other.epoch?.v || 0), l = [a, b].filter(x => x && (x.t || 0) >= cut); if (!l.length) continue;
+      const v = k === "rank" ? Math.max(...l.map(x => x.v)) : [...new Set(l.flatMap(x => x.v.split(",")).filter(Boolean))].join(",");
+      if (a?.v !== v) { S.set[k] = { v, t: v === b.v ? b.t : Date.now() }; changed = true; } else if (v !== b.v) dirty.add("set");
+      continue;
+    }
     if (!a || (b.t || 0) > (a.t || 0)) { S[n][k] = n === "days" ? { ...a, ...b } : { ...b }; changed = true; }
     else if (n === "days" && Object.keys(b).some(x => !(x in a))) { S[n][k] = { ...b, ...a }; changed = true; }
   }
@@ -50,14 +56,16 @@ const backup = () => JSON.stringify({ app: KEY, S: Object.fromEntries(NAMES.map(
 const N = v => Number.isFinite(+v) ? +v : 0, T = v => String(v ?? "").slice(0, 4000), dated = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v : day();
 const FB = f => ({ strength: T(f.strength), fixes: (Array.isArray(f.fixes) ? f.fixes : []).slice(0, 5).map(x => ({ quote: T(x?.quote), fix: T(x?.fix), why: T(x?.why) })), words: (Array.isArray(f.words) ? f.words : []).slice(0, 5).map(x => ({ from: T(x?.from), to: T(x?.to), why: T(x?.why) })), writing: N(f.writing), judgement: f.judgement ? N(f.judgement) : null });
 const CLEAN = {
-  set: (k, v) => k === "week" ? { v: Math.min(12, Math.max(1, Math.round(N(v.v)))) } : k === "track" ? TRACKS.some(t => t.id === v.v) && { v: v.v } : (k === "reflect" || k === "reviewer") && { v: T(v.v) },
+  set: (k, v) => k === "week" ? { v: Math.min(12, Math.max(1, Math.round(N(v.v)))) } : k === "track" ? TRACKS.some(t => t.id === v.v) && { v: v.v } : (k === "reflect" || k === "reviewer") ? { v: T(v.v) } : k === "rank" ? { v: Math.min(RANKS.length - 1, Math.max(0, Math.round(N(v.v)))) } : k === "badges" && { v: BADGES.map(b => b[0]).filter(b => T(v.v).split(",").includes(b)).join(",") },
   rev: (k, v) => ({ ...(v.ok === 0 || v.ok === 1 ? { ok: v.ok } : {}), ...(v.n ? { n: T(v.n) } : {}) }),
   words: (k, v) => word(k) && { b: Math.min(5, Math.max(0, Math.round(N(v.b)))), d: dated(v.d), ...(v.s ? { s: T(v.s) } : {}) },
   q: (k, v) => QUIZ[k] && { ok: N(v.ok), n: N(v.n) },
-  days: (k, v) => /^\d{4}-\d\d-\d\d$/.test(k) && Object.fromEntries(["quiz", "words", "game", "write", "lab"].filter(x => v[x]).map(x => [x, N(v[x])])),
+  days: (k, v) => /^\d{4}-\d\d-\d\d$/.test(k) && Object.fromEntries(["quiz", "words", "game", "write", "lab", "case", "call", "duel"].filter(x => v[x]).map(x => [x, N(v[x])])),
   games: (k, v) => GAMES.some(g => g[0] === k) && { best: N(v.best), n: N(v.n), last: N(v.last) },
   done: (k, v) => ({ v: N(v.v) }),
-  fc: (k, v) => ({ q: T(v.q), p: Math.min(99, Math.max(1, N(v.p))), c: dated(v.c), ...(v.r === 0 || v.r === 1 ? { r: v.r } : {}), ...(v.del ? { del: true } : {}) }),
+  fc: (k, v) => ({ q: T(v.q), p: Math.min(99, Math.max(1, N(v.p))), c: dated(v.c), ...(v.r === 0 || v.r === 1 ? { r: v.r } : {}), ...(v.del ? { del: true } : {}), ...(v.g ? { g: 1 } : {}) }),
+  story: (k, v) => +k >= 0 && +k < SERIAL.length && { d: dated(v.d), ...(+k % 5 === 4 ? { p: Math.min(99, Math.max(1, N(v.p))) } : { a: Math.min(2, Math.max(0, Math.round(N(v.a)))) }) },
+  duel: (k, v) => /^[0-9a-z]{16}$/.test(k) && { m: N(v.m) & 255 },
   drafts: (k, v) => DRILLS.some(d => d.id === k) && { text: T(v.text), ...(v.day ? { day: dated(v.day) } : {}), ...(v.m && typeof v.m === "object" ? { m: Object.fromEntries(Object.keys(SELF).filter(r => N(v.m[r]) >= 1 && N(v.m[r]) <= 3).map(r => [r, Math.round(N(v.m[r]))])) } : {}), ...(v.fb && typeof v.fb === "object" ? { fb: FB(v.fb) } : {}) }
 };
 function restore(text) {
@@ -111,7 +119,7 @@ async function connect() {
         NAMES.forEach(n => { if (Object.keys(S[n]).some(k => (S[n][k].t || 0) > (had[n]?.[k]?.t || 0))) dirty.add(n); });
         flush();
       }
-      if (ch) { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} if (!act && !/TEXTAREA|INPUT/.test(document.activeElement?.tagName)) render(true); }
+      if (ch) { ui.won = award() || ui.won; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} if (!act && !/TEXTAREA|INPUT/.test(document.activeElement?.tagName)) render(true); }
     }, () => { store = null; saveState = "Saved in this browser only"; });
   } catch {}
 }
@@ -132,15 +140,15 @@ const drillToday = () => {
   const ok = DRILLS.filter(d => d.w <= week()), rank = d => (d.tr ? d.tr === track() ? -.5 : track() === "all" ? 0 : 2 : 0) + (d.w === week() ? 0 : 1);
   return ok.find(d => S.drafts[d.id]?.day === day()) || ok.filter(d => !S.drafts[d.id]?.day).sort((a, b) => rank(a) - rank(b))[0] || [...ok].sort((a, b) => S.drafts[a.id].day < S.drafts[b.id].day ? -1 : 1)[0];
 };
-const GAMES = [["yard", "Yardstick", "Put probability terms on the scale by feel."], ["grade", "Grade it", "Give each report a grade for its source and its information."], ["red", "Red pen", "Tap the words that weaken a paragraph."], ["echo", "Echo check", "Work out how many sources are truly independent."], ["ach", "Rule it out", "Use five clues to rule out two of three explanations."], ["swap", "Swap sprint", "Sixty seconds to trade padding for plain words."], ["sort", "Name the type", "Match each question, request or sign to the right method, product or indicator."]];
+const GAMES = [["yard", "Yardstick", "Put probability terms on the scale by feel."], ["grade", "Grade it", "Give each report a grade for its source and its information."], ["red", "Red pen", "Tap the words that weaken a paragraph."], ["echo", "Echo check", "Work out how many sources are truly independent."], ["ach", "Rule it out", "Use five clues to rule out two of three explanations."], ["swap", "Swap sprint", "Sixty seconds to trade padding for plain words."], ["sort", "Name the type", "Match each question, request or sign to the right method, product or indicator."], ["fake", "Spot the fake", "One of four reports was planted. Find it."], ["flash", "Beat the clock", "Reports keep arriving. Brief your boss within two minutes."]];
 const gameToday = () => GAMES[dayNo() % GAMES.length];
 
 /* ---------- navigation ---------- */
 const TABS = [["today", "Today", "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"], ["program", "Program", "M4 19c4 0 3-7 8-7s3-7 8-7M4 19h.01M20 5h.01"], ["games", "Games", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 1v4M12 19v4M1 12h4M19 12h4"], ["labs", "Labs", "M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7.5 15h9"], ["words", "Words", "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h4"], ["write", "Write", "M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"]];
 const PICS = [["Today", "Britain, Ireland and their neighbours at night"], ["Program", "sandbanks in the outer Thames Estuary"], ["Games", "fields in the Fens, eastern England"], ["Labs", "the port of Rotterdam and the Dutch delta"], ["Words", "tidal channels in the Wash"], ["Write", "a glacier lake in Iceland"]];
 let tab = "today", sub = null, act = null, tick = 0, filter = -1, find = "", ui = {};
-const go = (t, s = null) => { tab = t; sub = s; act = null; clearInterval(tick); if (location.hash.slice(1) !== t) location.hash = t; render(); };
-addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h === "review") return go("program", "review"); if (TABS.some(t => t[0] === h) && h !== tab) { tab = h; sub = null; act = null; clearInterval(tick); render(); } });
+const go = (t, s = null) => { tab = t; sub = s; act = null; ui.won = ""; clearInterval(tick); if (location.hash.slice(1) !== t) location.hash = t; render(); };
+addEventListener("hashchange", () => { const h = location.hash.slice(1); if (takePlay(h)) return render(); if (h === "review") return go("program", "review"); if (TABS.some(t => t[0] === h) && h !== tab) { tab = h; sub = null; act = null; clearInterval(tick); render(); } });
 // Puts each page's title on the section's picture and everything else on a plain sheet, so long text never sits on an image.
 function dress() {
   $("bg").className = `b-${tab}`;
@@ -157,7 +165,7 @@ function render(still) {
   main.innerHTML = act ? `<div class="pad narrow">${PLAY[act.k](act)}</div>` : VIEW[tab]();
   dress();
   document.querySelectorAll("[data-ai]").forEach(b => b.hidden = !sample);
-  drawTool();
+  drawTool(); if ($("feed")?.classList.contains("live")) $("feed").scrollTop = 1e5;
   if (!still) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
 }
 const row = (a, v, title, note, end, ok) => `<li><button class="row ${ok ? "ok" : ""}" data-a="${a}" data-v="${v}"><span><b>${title}</b><small>${note}</small></span><em>${end}</em></button></li>`;
@@ -211,16 +219,18 @@ const map = () => { const w = week(); return `<svg class="map" viewBox="0 0 400 
 /* ---------- main screens ---------- */
 const VIEW = {
   today() {
+    if (sub === "case") return storyPage();
     const w = WEEKS[week() - 1], d = today(), g = gameToday(), dr = drillToday(), nw = Math.min(5, pool().length - seen().length), n = ["quiz", "words", "game", "write"].filter(k => d[k]).length;
     const end = (k, t) => d[k] ? "Done" : t;
     return `<div class="hero"><div class="in"><div class="pad"><p>Week ${week()} of 12, ${PHASES[w.p].toLowerCase()}${track() === "all" ? "" : `, ${sectorOf().n.toLowerCase()} track`}</p><h1>${w.t}</h1><p>${n === 4 ? "All four of today’s tasks are done." : `${plural(4 - n, "task")} left today, about ${[0, 6, 12, 17, 22][4 - n]} minutes.`}</p></div>${map()}</div></div>
     ${S.set.track ? "" : `<div class="pad" style="padding-bottom:0"><div class="note"><h3>Which sector are you training for?</h3><p>This tailors your drills, questions, words, games and cases. You can change it at any time under Program, and your progress stays.</p>${pick()}</div></div>`}${PHONE && Object.keys(S.days).length > 4 && (!copied() || copied() < day(-14)) ? `<div class="pad" style="padding-bottom:0"><p class="note">Your progress is only on this device. <button class="txt" data-a="phone" style="min-height:0;padding:0">Save a copy</button></p></div>` : ""}
-    <div class="pad cols"><section><h2>Today</h2><ul class="rows">${row("quiz", "", "Daily quiz", "Eight questions on the program, the yardstick and your words", d.quiz ? `${d.quiz - 1} of 8` : "Start", d.quiz)}${row("study", "", "Words", nw ? `${due().length} to review, ${nw} new` : `${due().length} to review`, end("words", "Start"), d.words)}${row("game", g[0], "Game: " + g[1], g[2], end("game", "Play"), d.game)}${row("drill", dr.id, "Write: " + dr.t, `Up to ${dr.max} words`, end("write", "Write"), d.write)}</ul></section>
-    <section><h2>Your last seven days</h2><ul class="week7">${[-6, -5, -4, -3, -2, -1, 0].map(o => `<li>${new Date(day(o) + "T12:00").toLocaleDateString("en-GB", { weekday: "short" })}<i class="${S.days[day(o)] ? "on" : ""}"></i></li>`).join("")}</ul><p class="soft" style="margin-top:10px">${streak() ? `${plural(streak(), "day")} in a row with at least one task.` : "Finish one task to start a run."}</p>
-    <h2>This week</h2><ul class="rows">${row("week", week(), "Study and work", w.work[0], "Open")}${row("labs", "", "Discipline labs", CASES.find(c => c.id === track()) ? "Nine disciplines, and a case for your sector" : "Try OSINT, imagery, signals and more on a case", "Open")}${row("forecasts", "", "Forecast log", "Five short-range questions a week", `${Object.values(S.fc).filter(f => !f.del && f.r == null).length} open`)}</ul></section></div>`;
+    <div class="pad cols"><section><h2>The Lantern case</h2><ul class="rows">${row("case2", "", storyRow()[0], storyRow()[1], storyRow()[2], storyRow()[3])}</ul><h2>Today</h2><ul class="rows">${row("quiz", "", "Daily quiz", "Eight questions on the program, the yardstick and your words", d.quiz ? `${d.quiz - 1} of 8` : "Start", d.quiz)}${row("study", "", "Words", nw ? `${due().length} to review, ${nw} new` : `${due().length} to review`, end("words", "Start"), d.words)}${row("game", g[0], "Game: " + g[1], g[2], end("game", "Play"), d.game)}${row("drill", dr.id, "Write: " + dr.t, `Up to ${dr.max} words`, end("write", "Write"), d.write)}</ul><h2>If you have more time</h2><ul class="rows">${row("call", "", "Call it", callsDue().length ? `${plural(callsDue().length, "call")} ready to score` : "Put a number on three small questions about tomorrow", d.call ? "Done" : "Play", d.call)}${row("game", "fake", "Spot the fake", "One of four reports was planted. Find it", S.games.fake ? `Best ${S.games.fake.best}%` : "Play")}${row("game", "flash", "Beat the clock", "Brief your boss within two minutes", S.games.flash ? `Best ${S.games.flash.best}%` : "Play")}${row("duel", "", "Challenge a colleague", "Send a link to the same eight questions", "Open")}</ul></section>
+    <section>${rankCard()}<h2>Your last seven days</h2><ul class="week7">${[-6, -5, -4, -3, -2, -1, 0].map(o => `<li>${new Date(day(o) + "T12:00").toLocaleDateString("en-GB", { weekday: "short" })}<i class="${S.days[day(o)] ? "on" : ""}"></i></li>`).join("")}</ul><p class="soft" style="margin-top:10px">${streak() ? `${plural(streak(), "day")} in a row with at least one task.` : "Finish one task to start a run."}</p>
+    <h2>This week</h2><ul class="rows">${row("week", week(), "Study and work", w.work[0], "Open")}${row("labs", "", "Discipline labs", CASES.find(c => c.id === track()) ? "Nine disciplines, and a case for your sector" : "Try OSINT, imagery, signals and more on a case", "Open")}${row("forecasts", "", "Forecast log", "Five short-range questions a week", `${Object.values(S.fc).filter(f => !f.del && !f.g && f.r == null).length} open`)}</ul></section></div>`;
   },
   program() {
     if (sub === "forecasts") return forecasts();
+    if (sub === "rank") return rankPage();
     if (sub === "phone") return phonePage();
     if (sub === "rules") return `<div class="pad narrow">${back("Back to the program")}<h1>Ground rules</h1><p>These are taught in week 1 and apply to every exercise. They are a training summary, not legal advice. Ask your legal or data protection lead to confirm them.</p><ul>${["<b>Watch passively.</b> No fake accounts, contact with subjects, password guessing or access to closed groups.", "<b>Do not build profiles of private people.</b> For UK public authorities, systematic online collection about a person may need authorisation, even when it is public.", "<b>Data protection still applies.</b> Have a lawful basis before you collect.", "<b>Keep classified material out.</b> Never search for, open or store leaked documents.", "<b>Protect yourself.</b> Mute sound, shrink graphic images, take breaks and avoid working alone on distressing material.", "<b>Check AI output like any other source.</b> Trace each claim, record that AI was used, and enter nothing sensitive."].map(x => `<li>${x}</li>`).join("")}</ul></div>`;
     if (sub === "methods") return methodsPage();
@@ -229,13 +239,15 @@ const VIEW = {
     if (sub?.startsWith("review")) return reviewPage(sub.slice(7));
     if (sub) return weekPage(+sub);
     return `<div class="pad"><h1>The 12-week program</h1><p>Tap a week for its lesson, study links, work and test. Weeks 13 to 26 are live work, with every product reviewed before release.</p><div class="cols">${PHASES.map((p, i) => `<section><h2>${p}</h2><ul class="rows">${WEEKS.map((w, j) => w.p === i ? row("week", j + 1, `${j + 1}. ${w.t}`, w.gate ? `Ends with ${w.gate}` : plural(w.work.length, "piece") + " of work", wdone(j + 1) ? "Done" : j + 1 === week() ? "Current" : `${w.work.filter((_, k) => S.done[`w${j + 1}-${k}`]?.v).length} of ${w.work.length}`, wdone(j + 1)) : "").join("")}</ul></section>`).join("")}</div>
-    <h2>Alongside the weeks</h2><ul class="rows">${row("forecasts", "", "Forecast log", "Record probabilities and score them", "Open")}${row("rules", "", "Ground rules", "Legal, ethical and security", "Open")}${row("methods", "", "Technique picker", "Answer two questions to find a quick method that fits", "Open")}${row("sector", "", "Your sector", `${sectorOf().n}. Products, rules and links for police, military or corporate work`, "Open")}${row("mentor", "", "Progress report", "Gates, scores and weak areas, ready to share with your mentor", "Open")}${row("phone", "", "Phone, backup and other devices", "Home Screen steps, and how to carry your progress across", "Open")}${row("review", "", "Expert review", "For an experienced analyst checking this content", `${Object.values(S.rev).filter(r => r.ok != null).length} of ${revItems().length}`)}</ul>
+    <h2>Alongside the weeks</h2><ul class="rows">${row("forecasts", "", "Forecast log", "Record probabilities and score them", "Open")}${row("rules", "", "Ground rules", "Legal, ethical and security", "Open")}${row("methods", "", "Technique picker", "Answer two questions to find a quick method that fits", "Open")}${row("sector", "", "Your sector", `${sectorOf().n}. Products, rules and links for police, military or corporate work`, "Open")}${row("rank", "", "Rank and badges", "What you have shown so far, and what comes next", RANKS[rankNow()].n)}${row("mentor", "", "Progress report", "Gates, scores and weak areas, ready to share with your mentor", "Open")}${row("phone", "", "Phone, backup and other devices", "Home Screen steps, and how to carry your progress across", "Open")}${row("review", "", "Expert review", "For an experienced analyst checking this content", `${Object.values(S.rev).filter(r => r.ok != null).length} of ${revItems().length}`)}</ul>
     ${PHONE ? "" : `<p><a href="#" target="_blank" rel="noopener">Read the full written program</a></p>`}
     <details><summary>About the pictures</summary><p>Every background is real satellite data, recoloured for this app. None of them shows a place from the exercises.</p><ul>${PICS.map(x => `<li><b>${x[0]}:</b> ${x[1]}</li>`).join("")}</ul><p class="soft">Today: night lights from the World Bank’s <a href="https://registry.opendata.aws/wb-light-every-night/" target="_blank" rel="noopener">Light Every Night</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, October 2023. The others: contains modified Copernicus Sentinel data 2023 and 2025, from the <a href="https://registry.opendata.aws/sentinel-2-l2a-cogs/" target="_blank" rel="noopener">Sentinel-2 open archive</a>.</p></details>
-    <h2>Your progress</h2><p class="soft" id="sync">${saveState}.</p>${ui.reset ? `<div class="note w"><p>This clears your scores, words, forecasts, drafts and any review notes for good.</p><div class="acts"><button data-a="resetYes">Clear everything</button><button class="go" data-a="resetNo">Keep my progress</button></div></div>` : `<button data-a="reset">Clear my progress</button>`}</div>`;
+    <h2>Your progress</h2><p class="soft" id="sync">${saveState}.</p>${ui.reset ? `<div class="note w"><p>This clears your scores, words, forecasts, drafts, rank, badges, the Lantern case and any review notes for good.</p><div class="acts"><button data-a="resetYes">Clear everything</button><button class="go" data-a="resetNo">Keep my progress</button></div></div>` : `<button data-a="reset">Clear my progress</button>`}</div>`;
   },
   games() {
-    return `<div class="pad narrow"><h1>Games</h1><p>Each round takes three to five minutes and trains one habit. People, places and events are fictional.</p><ul class="rows">${GAMES.map(g => row("game", g[0], g[1], g[2] + (g === gameToday() ? " Today’s pick." : ""), S.games[g[0]] ? `Best ${S.games[g[0]].best}%` : "Play")).join("")}</ul></div>`;
+    if (sub === "call") return callPage();
+    if (sub === "duel") return duelPage();
+    return `<div class="pad narrow"><h1>Games</h1><p>Each round takes two to five minutes and trains one habit. People, places and events are fictional.</p><ul class="rows">${GAMES.map(g => row("game", g[0], g[1], g[2] + (g === gameToday() ? " Today’s pick." : ""), S.games[g[0]] ? `Best ${S.games[g[0]].best}%` : "Play")).join("")}</ul><h2>With other people, and the future</h2><ul class="rows">${row("duel", "", "Challenge a colleague", "Send a link to the same eight questions, then compare", "Open")}${row("call", "", "Call it", "Put a number on small questions about tomorrow, and see how well you judge", callsDue().length ? `${callsDue().length} to score` : "Open")}</ul></div>`;
   },
   labs() {
     if (sub === "tools") return toolbox();
@@ -275,7 +287,7 @@ const gate = n => { const m = WEEKS[n - 1].rows.map((_, i) => S.done[`g${n}-${i}
 const term = p => (YARD.find(y => p >= y[1] && p <= y[2] && !(y[0] === "Realistic possibility" && p === 50)) || [null])[0];
 const termText = p => term(p) || "Falls in a gap between yardstick terms";
 function forecasts() {
-  const all = Object.entries(S.fc).filter(([, f]) => !f.del).sort((a, b) => a[1].c < b[1].c ? -1 : 1), done = all.filter(([, f]) => typeof f.r === "number"), score = done.reduce((s, [, f]) => s + (f.p / 100 - f.r) ** 2, 0) / done.length;
+  const all = Object.entries(S.fc).filter(([, f]) => !f.del && !f.g).sort((a, b) => a[1].c < b[1].c ? -1 : 1), done = all.filter(([, f]) => typeof f.r === "number"), score = done.reduce((s, [, f]) => s + (f.p / 100 - f.r) ** 2, 0) / done.length;
   const item = ([id, f]) => `<li><div class="row" style="flex-wrap:wrap"><span style="flex:1 1 240px"><b>${esc(f.q)}</b><small>${f.p}%, ${termText(f.p).toLowerCase()}. Closes ${nice(f.c)}${f.r == null && f.c < day() ? ", ready to score" : ""}</small></span>${f.r == null ? `<span class="acts" style="margin:0;flex:none"><button data-a="res" data-v="${id}" data-m="1">Happened</button><button data-a="res" data-v="${id}" data-m="0">Did not</button></span>` : `<em>${((f.p / 100 - f.r) ** 2).toFixed(2)}</em>`}<button class="txt" data-a="fdel" data-v="${id}">${ui.del === id ? "Tap again to delete" : "Delete"}</button></div></li>`;
   const f = ui.f || {};
   return `<div class="pad narrow">${back("Back to the program")}<h1>Forecast log</h1><p>Write five short-range questions a week, each with a probability and a closing date.</p>${done.length ? `<div class="stat"><span><b>${score.toFixed(2)}</b>average Brier score</span><span><b>${done.length}</b>of 20 scored for week 9</span></div><p class="soft">Lower is better. Zero is perfect; always saying 50% scores 0.25.</p>` : ""}
@@ -328,7 +340,7 @@ function selfMark(d) {
 }
 function result(d, text) {
   const r = review(d, text);
-  return `<h2>What the checker found</h2>${r.c.map(x => `<p class="v ${x[0] ? "" : "x"}"><b>${x[0] ? "Good." : "Fix."}</b> ${x[1]}</p>`).join("")}${r.notes.length ? `<div class="marked">${r.html}</div><ul>${r.notes.map(n => `<li>${n}</li>`).join("")}</ul>` : `<p class="v"><b>Good.</b> No vague, padded or overclaiming words found.</p>`}${r.used.length ? `<p>Words from your bank that you used: ${r.used.map(w => `<b>${w[0]}</b>`).join(", ")}.</p>` : ""}<p class="soft">This checks wording, not whether your reasoning is right. A flagged word can be correct in context.</p><details><summary>Compare a model answer</summary><p style="white-space:pre-line">${d.m}</p></details>`;
+  return `<h2>What the checker found</h2>${r.c.map(x => `<p class="v ${x[0] ? "" : "x"}"><b>${x[0] ? "Good." : "Fix."}</b> ${x[1]}</p>`).join("")}${r.notes.length ? `<div class="marked">${r.html}</div><ul>${r.notes.map(n => `<li>${n}</li>`).join("")}</ul>` : `<p class="v"><b>Good.</b> No vague, padded or overclaiming words found.</p>`}${r.used.length ? `<p>Words from your bank that you used: ${r.used.map(w => `<b>${w[0]}</b>`).join(", ")}.</p>` : ""}${room(d, text, r)}<p class="soft">The checker and the reactions look at wording, not at whether your reasoning is right. A flagged word can be correct in context.</p><details><summary>Compare a model answer</summary><p style="white-space:pre-line">${d.m}</p></details>`;
 }
 const feedback = f => `<h2>Claude’s feedback</h2><p>${esc(f.strength)}</p>${(f.fixes || []).map(x => `<div class="note"><p>“${esc(x.quote)}”</p><p><b>Try:</b> ${esc(x.fix)}</p><p class="soft">${esc(x.why)}</p></div>`).join("")}${(f.words || []).length ? `<h3>Stronger word choices</h3><ul>${f.words.map(x => `<li><b>${esc(x.from)}</b> to <b>${esc(x.to)}</b>: ${esc(x.why)}</li>`).join("")}</ul>` : ""}<p>Rubric: writing ${esc(f.writing)}${f.judgement ? `, judgement ${esc(f.judgement)}` : ""}, out of 3. This is practice feedback. Your mentor’s mark is the one that counts.</p>`;
 async function ask(d, btn) {
@@ -375,6 +387,8 @@ const redParts = t => t.split(/(\[\[.*?\]\])/).filter(Boolean).flatMap(p => p.st
 // Rounds that fit the trainee's sector, with one from that sector always included.
 const rounds = (list, tr, n, id = (x, i) => i) => { const l = shuf(list.map((x, i) => [id(x, i), tr(x)]).filter(x => mine(x[1]))), own = l.find(x => x[1]); return shuf([...new Set([...(own && (n > 1 || Math.random() < .5) ? [own] : []), ...l])].slice(0, n).map(x => x[0])); };
 const START = {
+  fake: () => { const l = shuf(FAKES.map((_, i) => i).filter(i => fits(FAKES[i].tr))), own = l.filter(i => i !== S.games.fake?.last).slice(0, 3); return { rounds: own, ords: own.map(() => shuf([0, 1, 2, 3])) }; },
+  flash: () => { const l = shuf(FLASHES.map((_, i) => i).filter(i => fits(FLASHES[i].tr) && i !== S.games.flash?.last)); return { c: l[0], rounds: [0], p: {}, ords: FLASHES[l[0]].q.map(() => shuf([0, 1, 2])), end: 0 }; },
   yard: () => ({ rounds: shuf([...YARD.map((_, i) => i), ...shuf([0, 1, 2, 3, 4, 5, 6]).slice(0, 1)]), v: 50 }),
   grade: () => ({ nato: +(track() === "military"), rounds: rounds(track() === "military" ? GRADES6 : GRADES, x => x[4], 6), p: {} }),
   red: () => ({ rounds: rounds(REDPEN, x => x[2], 3), hit: [], bad: [] }),
@@ -405,6 +419,18 @@ const PLAY = {
     const e = c.e[a.i]; return top(a.i, 6) + `<p>${c.b} <b>${c.t}</b></p><p class="soft">Clue ${a.i + 1} of 5</p><p class="q">${e[0]}</p><h3>Which explanations does this clue make hard to believe?</h3><p>Tap one or two. If it could fit all three, tap none.</p><div class="opts">${c.h.map((h, i) => `<button data-a="asel" data-v="${i}" ${d ? "disabled" : ""} aria-pressed="${a.sel.includes(i)}" class="${d ? (e[1].includes(i) ? "right" : a.sel.includes(i) ? "wrong" : "") : a.sel.includes(i) ? "sel" : ""}">${h}</button>`).join("")}</div>` + (d ? verdict(a.a === 1, `${e[1].length ? `It counts against ${names(e[1])}.` : "It counts against none of them."} ${e[2]}`) + next() : `<button class="go" data-a="asub">${a.sel.length ? "Lock it in" : "None: it could fit all three"}</button>`);
   },
   swap(a) { if (!a.end) return `<div class="top"><button data-a="quit">Leave</button></div><h1>Swap sprint</h1><p>Pick the plain replacement for each phrase. You have 60 seconds, and a wrong answer costs you nothing but time.</p><button class="go" data-a="swapgo">Start the clock</button>`; const q = a.qs[a.i % a.qs.length]; return `<div class="top"><button data-a="quit">Leave</button><div class="bar"><i id="clk" style="width:100%"></i></div><span id="sec"></span></div><p class="soft" style="min-height:24px">${a.last}</p><p class="word">${q.q}</p>` + opts(q.o, q.r, null); },
+  story(a) {
+    const x = SERIAL[a.n], ch = Math.floor(a.n / 5), d = a.a != null, f = flags(a.n), txt = v => typeof v === "function" ? v(f) : v, prev = a.n % 5 === 0 && a.n ? lastCall(a.n - 1) : "";
+    let h = top(a.n % 5, 5) + `<p class="soft">Chapter ${ch + 1}: ${CHAPTERS[ch][0]}, ${CHAPTERS[ch][1]}</p>${prev}<h2>${x[0]}</h2><p class="story">${txt(x[1])}</p>`;
+    if (a.n % 5 === 4) return h + `<h3>Your forecast</h3><p class="q">${x[2]}</p>` + (d ? `<p class="big">${a.v}%</p><p class="note">${termText(a.v)}. ${a.n === SERIAL.length - 1 ? "Your judgement is in. Now it is out of your hands." : "Locked in. You will find out what happened in your next report."}</p>${a.won || ""}` + next(a.n === SERIAL.length - 1 ? "See how it ends" : "Done for today") : `<p class="big" id="yv">${a.v}%</p><p id="ytm">${termText(a.v)}</p><label class="sr" for="yr">Your probability</label><input type="range" id="yr" min="1" max="99" value="${a.v}"><div class="ends"><span>0%</span><span>50%</span><span>100%</span></div><button class="go" data-a="slock">Lock it in</button>`);
+    return h + `<p class="q">${x[2]}</p><div class="opts">${a.ord.map(o => `<button data-a="spick" data-v="${o}" ${d ? "disabled" : ""} class="${d ? o === 0 ? "right" : o === a.a ? "wrong" : "" : ""}">${x[3][o]}</button>`).join("")}</div>` + (d ? speech(x[4], x[a.a === 0 ? 5 : 6]) + verdict(a.a === 0, x[7]) + (a.won || "") + next("Done for today") : "");
+  },
+  fake(a) { const x = FAKES[a.rounds[a.i]], o = a.ords[a.i]; return top(a.i, a.rounds.length) + `<p class="soft">${x.t}</p><p class="q">One of these four reports was planted to mislead you. Which one?</p>` + opts(o.map(i => x.r[i]), o.indexOf(0), a.a) + (a.a == null ? "" : verdict(o[a.a] === 0, x.w) + next()); },
+  flash(a) {
+    const x = FLASHES[a.c], d = a.a != null, n = d ? x.m.length : arrived(a);
+    if (!a.end) return `<div class="top"><button data-a="quit">Leave</button></div><h1>Beat the clock</h1><p class="q">${x.t}</p><p>${x.ask} Seven reports will arrive one at a time, and early ones may be wrong. Answer three questions, change your mind as often as you like, then send your brief before time runs out.</p><p>You gain nothing by sending it early. If time runs out, the app sends what you have.</p><div class="acts"><button class="go" data-a="flashgo" data-v="1">Start two minutes</button><button data-a="flashgo" data-v="2">Take four minutes</button></div>`;
+    return `<div class="top">${d ? "" : `<button data-a="quit">Leave</button><div class="bar"><i id="clk" style="width:100%"></i></div><span id="sec"></span>`}</div><h2>${x.t}</h2>${d ? `<p class="big">${a.s} of 3</p><p>${a.late ? "Time ran out, so your brief went as it stood." : "Your brief went in time."}</p>` : ""}<ol class="feed ${d ? "" : "live"}" id="feed" ${d ? "" : 'aria-live="polite" tabindex="0" aria-label="Incoming reports"'}>${x.m.slice(0, n).map(m => `<li>${m[1]}</li>`).join("")}</ol><h2>${d ? "Your brief, marked" : "Your brief"}</h2>${x.q.map((q, i) => `<h3>${q[0]}</h3><div class="opts">${a.ords[i].map(o => `<button data-a="fpick" data-v="${o}" data-m="${i}" ${d ? "disabled" : ""} aria-pressed="${a.p[i] === o}" class="${d ? o === 0 ? "right" : o === a.p[i] ? "wrong" : "" : a.p[i] === o ? "sel" : ""}">${q[1][o]}</button>`).join("")}</div>${d ? `<p>${q[2]}</p>` : ""}`).join("")}${d ? next("Finish") : `<button class="go" data-a="fsend" ${[0, 1, 2].every(i => a.p[i] != null) ? "" : "disabled"}>Send the brief</button>`}`;
+  },
   lab(a) {
     const L1 = LABS.find(l => l.id === a.id), s = L1.steps[a.i], d = a.a != null, T = s.tool && TOOLS[s.tool]; let h = top(a.i, L1.steps.length) + `<p class="soft">${L1.ab}</p><p class="q">${s.q}</p>`;
     if (T) h += T.html ? T.html(a.z, s, L1) : `<canvas id="cv" class="cv ${/spot|place/.test(s.k) ? "tap" : ""}" style="aspect-ratio:${T.w}/${T.h}" role="img" aria-label="${T.label}" ${/spot|place/.test(s.k) && !d ? 'tabindex="0"' : ""}></canvas>` + (T.controls?.(a.z) || "");
@@ -417,10 +443,11 @@ const PLAY = {
     if (d) return h + verdict(a.a, s.k === "ask" ? `${a.sel.filter(i => s.items[i][2]).length} of your four questions were strong. Open, neutral questions that ask how he knows get the most.` : s.e) + next(a.i + 1 < L1.steps.length ? "Next" : "Finish the lab");
     return h + (/multi|order|slide|place/.test(s.k) ? `<button class="go" data-a="lsub" ${/multi/.test(s.k) && !a.sel.length || s.k === "order" && a.sel.length < s.items.length ? "disabled" : ""}>Lock it in</button>` : "");
   },
-  end(a) { return `<h1>${a.title}</h1><p class="big">${a.big}</p><p>${a.text}</p>${a.miss?.length ? `<h2>Look at these again</h2><ul>${a.miss.map(m => `<li>${m}</li>`).join("")}</ul>` : ""}<div class="acts"><button class="go" data-a="quit">Finish</button><button data-a="again" data-v="${a.from}">Go again</button></div>${a.from.startsWith("lab:") ? `<ul class="rows">${row(LABS.find(l => l.id === a.from.slice(4)).case ? "case" : "labs", LABS.find(l => l.id === a.from.slice(4)).case || "", "More labs", `${labsDone(caseOf(LABS.find(l => l.id === a.from.slice(4))))} of ${findings(caseOf(LABS.find(l => l.id === a.from.slice(4)))).length} findings in this case file`, "Open")}</ul>` : ""}`; }
+  end(a) { return `<h1>${a.title}</h1><p class="big">${a.big}</p><p>${a.text}</p>${a.won || ""}${a.miss?.length ? `<h2>Look at these again</h2><ul>${a.miss.map(m => `<li>${m}</li>`).join("")}</ul>` : ""}<div class="acts"><button class="go" data-a="quit">Finish</button><button data-a="again" data-v="${a.from}">Go again</button></div>${a.from.startsWith("lab:") ? `<ul class="rows">${row(LABS.find(l => l.id === a.from.slice(4)).case ? "case" : "labs", LABS.find(l => l.id === a.from.slice(4)).case || "", "More labs", `${labsDone(caseOf(LABS.find(l => l.id === a.from.slice(4))))} of ${findings(caseOf(LABS.find(l => l.id === a.from.slice(4)))).length} findings in this case file`, "Open")}</ul>` : ""}`; }
 };
 function wrap(a) {
   const say2 = p => p >= 90 ? "Strong round." : p >= 60 ? "Good. Another round would settle it." : "Worth another go. The explanations are the lesson.";
+  if (a.duel) { put("duel", a.duel, { m: a.m || 0 }); finish("duel"); ui.duel = { ...(ui.duel?.ids === a.duel ? ui.duel : {}), ids: a.duel }; act = null; tab = "games"; sub = "duel"; return; }
   if (a.k === "quiz") {
     const n = a.qs.length; if (a.daily) { if (!(today().quiz > a.s + 1)) finish("quiz", a.s + 1); } else put("done", "test" + a.w, { v: a.s + 1 });
     act = { k: "end", from: a.daily ? "quiz" : "test" + a.w, title: a.daily ? "Daily quiz done" : `Week ${a.w} test done`, big: `${a.s} of ${n}`, text: say2(a.s / n * 100) + " Missed questions come back sooner.", miss: (a.miss || []).map(i => `<b>${esc(a.qs[i].q)}</b> ${esc(a.qs[i].o[a.qs[i].r])}.`) };
@@ -430,12 +457,117 @@ function wrap(a) {
   } else if (a.k === "words") { finish("words"); act = { k: "end", from: "words", title: "Words done", big: `${a.s} of ${a.n}`, text: "right first time. Use one of them in today’s writing drill to fix it in memory." }; }
   else {
     const p = a.k === "swap" ? Math.min(100, Math.round(a.right / 15 * 100)) : Math.round(a.s / a.max * 100); finish("game");
-    put("games", a.k, { best: Math.max(p, S.games[a.k]?.best || 0), n: (S.games[a.k]?.n || 0) + 1, ...(a.k === "ach" ? { last: a.c } : {}) });
+    put("games", a.k, { best: Math.max(p, S.games[a.k]?.best || 0), n: (S.games[a.k]?.n || 0) + 1, ...(a.k === "ach" || a.k === "flash" ? { last: a.c } : a.k === "fake" ? { last: a.rounds[0] } : {}) });
     act = { k: "end", from: a.k, title: GAMES.find(g => g[0] === a.k)[1], big: a.k === "swap" ? `${a.right} right` : p + "%", text: a.k === "swap" ? "Fifteen in a minute earns 100%." : say2(p) };
   }
+  act.won = award();
 }
 const answered = ok => { say(ok ? "Right" : "Not quite"); render(true); const n = $("next"); if (n) { n.focus({ preventScroll: true }); n.scrollIntoView({ block: "nearest" }); } };
-function clock() { clearInterval(tick); if (act?.k !== "swap" || !act.end) return; const f = () => { if (act?.k !== "swap") return clearInterval(tick); const s = Math.max(0, act.end - Date.now()); if ($("sec")) { $("sec").textContent = Math.ceil(s / 1000) + " s"; $("clk").style.width = s / 600 + "%"; } if (!s) { clearInterval(tick); wrap(act); render(); } }; f(); tick = setInterval(f, 250); }
+const timed = () => act?.end && (act.k === "swap" || act.k === "flash" && act.a == null);
+function clock() {
+  clearInterval(tick); if (!timed()) return; const len = act.k === "swap" ? 60000 : 120000 * act.slow;
+  const f = () => {
+    if (!timed()) return clearInterval(tick);
+    const s = Math.max(0, act.end - Date.now()); if ($("sec")) { $("sec").textContent = Math.ceil(s / 1000) + " s"; $("clk").style.width = s / len * 100 + "%"; }
+    if (act.k === "flash") { const m = FLASHES[act.c].m, feed = $("feed"); while (feed && feed.children.length < arrived(act)) { const li = document.createElement("li"); li.className = "new"; li.textContent = m[feed.children.length][1]; feed.append(li); feed.scrollTop = 1e5; } }
+    if (!s) { clearInterval(tick); if (act.k === "flash") return sendBrief(true); wrap(act); render(); }
+  };
+  f(); tick = setInterval(f, 250);
+}
+const arrived = a => a.end ? FLASHES[a.c].m.filter(m => m[0] * 1000 * a.slow <= Date.now() - (a.end - 120000 * a.slow)).length : 0;
+function sendBrief(late) { const a = act; a.a = 1; a.late = late; a.max = 3; a.s = [0, 1, 2].filter(i => a.p[i] === 0).length; clearInterval(tick); say(`Brief sent. ${a.s} of 3 right.`); render(); }
+
+/* ---------- the Lantern case ---------- */
+const FACES = { roake: ["#d8b08c", "#9aa3ab", "M14 27c0-13 8-18 18-18s18 5 18 18l-4-6c-8-5-20-5-28 0zM26 9a6 6 0 0 1 12 0z", "#2c5a7d"], harrow: ["#c99a77", "#5a3d2b", "M14 28c-2-14 7-20 18-20s20 6 18 20l-5-9c-8 2-18 2-26 0zM19 37c2 14 24 14 26 0l-6 3c-4-3-10-3-14 0z", "#6d5b45"], vance: ["#8d5b3f", "#1d1614", "M12 42V24C12 12 21 7 32 7s20 5 20 17v18h-8V24c-7 0-14-2-18-6-1 4-3 6-6 7v17z", "#f5b83d"] };
+const face = k => { const [skin, hair, h, coat] = FACES[k]; return `<svg class="face" viewBox="0 0 64 64" aria-hidden="true"><path d="M4 66c0-14 12-19 28-19s28 5 28 19z" fill="${coat}"/><path d="M26 40h12v10c-3 4-9 4-12 0z" fill="${skin}"/><path d="M18 26c0-10 6-14 14-14s14 4 14 14c0 11-7 19-14 19s-14-8-14-19z" fill="${skin}"/><path d="${h}" fill="${hair}"/><circle cx="26.5" cy="28" r="1.8"/><circle cx="37.500" cy="28" r="1.8"/></svg>`; };
+const speech = (k, t) => `<div class="says">${face(k)}<p><b>${CAST[k].s}</b><br>“${t}”</p></div>`;
+const told = () => { let n = 0; while (S.story[n]) n++; return n; }, flags = (upTo = SERIAL.length) => Object.fromEntries(SERIAL.flatMap((x, i) => x[8] && i < upTo ? [[x[8], S.story[i]?.a === 0]] : []));
+const storyOpen = () => { const n = told(); return n < SERIAL.length && (!n || S.story[n - 1].d < day()); };
+const lastCall = i => { const x = SERIAL[i], p = S.story[i].p, off = (p / 100 - x[3]) ** 2; return `<div class="note ${off <= .16 ? "r" : off <= .25 ? "" : "w"}"><p><b>Your last forecast:</b> ${x[2]} You said ${p}%.</p><p>${typeof x[4] === "function" ? x[4](flags(i)) : x[4]} ${off <= .16 ? "You had it about right." : off <= .25 ? "You were close to undecided." : "Your number leaned the wrong way. What did you miss?"}</p></div>`; };
+const storyRow = () => { const n = told(), ch = Math.floor(n / 5); return n >= SERIAL.length ? ["The case is closed", "Read how it ended, and what would have changed it", "Read", 1] : storyOpen() ? [n ? `Chapter ${ch + 1}: ${CHAPTERS[ch][0]}` : "A new mystery, one report a day", n ? `Report ${n % 5 + 1} of 5. About two minutes` : "The harbour lights went out for eleven minutes. Why?", "Read"] : [`Chapter ${Math.floor((n - 1) / 5) + 1}: ${CHAPTERS[Math.floor((n - 1) / 5)][0]}`, "Your next report arrives tomorrow", "Done", 1]; };
+const ending = () => { const f = flags(), p = S.story[SERIAL.length - 1].p; return ENDINGS.find(e => e.ok(f, p)); };
+function storyPage() {
+  const n = told(), end = n >= SERIAL.length && ending(), done = Array.from({ length: Math.ceil(n / 5) }, (_, c) => c).reverse();
+  return `<div class="pad narrow">${back("Back to today")}<h1>The Lantern case</h1><p>One short report a day, over 12 weeks. Some are planted. Your judgements change what happens next, and how it ends.</p>
+  <div class="lamps" role="img" aria-label="${Math.floor(n / 5)} of 12 chapters finished">${CHAPTERS.map((_, i) => `<i class="${n >= (i + 1) * 5 ? "on" : n > i * 5 ? "part" : ""}"></i>`).join("")}</div>
+  ${end ? `${lastCall(SERIAL.length - 1)}<h2>${end.t}</h2><p class="story">${end.x}</p><p class="note"><b>Why it ended this way:</b> ${end.why}</p><details><summary>The other endings</summary><ul>${ENDINGS.filter(e => e !== end).map(e => `<li><b>${e.t}.</b> ${e.why}</li>`).join("")}</ul></details>` : storyOpen() ? `<button class="go" data-a="read">${n ? "Open today’s report" : "Open the first report"}</button>` : `<p class="note">You are up to date. Your next report arrives tomorrow.</p>`}
+  <h2>Who you work for</h2>${Object.entries(CAST).map(([k, c]) => `<div class="says">${face(k)}<p><b>${c.n}</b><br>${c.is}</p></div>`).join("")}
+  ${n ? `<h2>The story so far</h2>${done.map(c => `<details ${c === done[0] ? "open" : ""}><summary>Chapter ${c + 1}: ${CHAPTERS[c][0]}</summary><ul>${SERIAL.slice(c * 5, Math.min(n, c * 5 + 5)).map((x, i) => { const k = c * 5 + i, f = flags(k), r = S.story[k]; return `<li><b>${x[0]}.</b> ${typeof x[1] === "function" ? x[1](f) : x[1]} <span class="soft">${i === 4 ? `You gave ${r.p}% to: ${x[2]}${n > k + 1 || end ? " " + (typeof x[4] === "function" ? x[4](f) : x[4]) : ""}` : `You chose: ${x[3][r.a]}.${r.a ? ` Better: ${x[3][0]}.` : ""}`}</span></li>`; }).join("")}</ul></details>`).join("")}` : ""}<p class="soft">Everyone and everywhere in this story is fictional.</p></div>`;
+}
+// The three characters react to a drill, each to what they care about. The lines rest on the checker's findings only.
+const LINES = {
+  roake: [["Answer first, and short enough to act on. Good.", "I read one line and I knew what to do."], "I had to hunt for the point. Put your judgement in the first sentence.", "Too long. Cut it until it hurts, then send it."],
+  harrow: [["Nothing here that I’d have to defend in court. Good.", "Measured. You say what you know, and no more."], "Where did you get this? Tell me the source.", "Strong words. Can you prove them? If not, change them."],
+  vance: [["I read it once and it made sense. That is rare.", "Clear. I could forward this without explaining it."], "I ran out of breath. Shorter sentences, please.", "“Soon”? “Several”? Give me a date and a number."]
+};
+function room(d, text, r) {
+  const bad = t => r.c.some(x => !x[0] && t.test(x[1])), note = t => r.notes.some(x => t.test(x)), v = count(text) % 2;
+  const pickLine = { roake: bad(/yardstick/) ? 1 : bad(/over the limit/) ? 2 : 0, harrow: bad(/where the information/) ? 1 : note(/Overclaims|Loaded/) ? 2 : 0, vance: bad(/over 25 words/) ? 1 : note(/Vague|Padding/) || bad(/timeframe/) ? 2 : 0 };
+  return `<h2>How it went down</h2>${Object.keys(LINES).map(k => speech(k, pickLine[k] ? LINES[k][pickLine[k]] : LINES[k][0][v])).join("")}`;
+}
+
+/* ---------- ranks and badges: worked out from saved progress, so earlier work counts ---------- */
+const cleanMemo = new Map();
+const isClean = d => { const s = S.drafts[d.id]; if (!s?.day || !s.text) return false; const k = d.id + s.text; if (!cleanMemo.has(k)) cleanMemo.set(k, count(s.text) >= d.min && review(d, s.text).c.every(x => x[0])); return cleanMemo.get(k); };
+function stats() {
+  const qs = Object.entries(S.q).filter(([i]) => QUIZ[i]), right = qs.filter(([, r]) => r.ok).length, good = l => ((S.done["lab-" + l.id]?.v || 1) - 1) / l.steps.length >= .66;
+  const clean = DRILLS.filter(isClean), fc = Object.values(S.fc).filter(f => !f.del && typeof f.r === "number");
+  return { right, acc: qs.length ? Math.round(right / qs.length * 100) : 0, labs: LABS.filter(good).length, nine: LABS.filter(l => !l.case && l.id !== "fusion" && good(l)).length, clean: clean.length, lead: clean.filter(d => d.needs.includes("prob")).length, fc: fc.length, brier: fc.length ? fc.reduce((s, f) => s + (f.p / 100 - f.r) ** 2, 0) / fc.length : 1, story: told(), f: flags(), best: k => S.games[k]?.best || 0 };
+}
+const earned = s => { let r = 0; while (RANKS[r + 1]?.need(s).every(n => n[1] >= n[2])) r++; return r; };
+const rankNow = (s = stats()) => Math.max(S.set.rank?.v || 0, earned(s));
+const badgesNow = (s = stats()) => { const had = (S.set.badges?.v || "").split(","); return BADGES.filter(b => had.includes(b[0]) || b[3](s)); };
+// Saves anything newly earned and returns a note about it. A rank or badge is never taken away.
+function award() {
+  const s = stats(), r = rankNow(s), had = (S.set.badges?.v || "").split(","), got = badgesNow(s), fresh = got.filter(b => !had.includes(b[0])), up = r > (S.set.rank?.v || 0);
+  if (up) put("set", "rank", { v: r }); if (fresh.length) put("set", "badges", { v: got.map(b => b[0]).join(",") });
+  return up || fresh.length ? `<div class="note won">${up ? `<p><b>New rank: ${RANKS[r].n}.</b></p>` : ""}${fresh.map(b => `<div class="says">${medal(b, 1)}<p><b>New badge: ${b[1]}</b><br>${b[2]}</p></div>`).join("")}</div>` : "";
+}
+const medal = (b, on) => `<svg class="medal ${on ? "on" : ""}" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="22"/><path transform="translate(12 12)" d="${b[4]}"/></svg>`;
+function needs(s, r) { return `<ul class="rows">${RANKS[r].need(s).map(([t, h, w]) => `<li><div class="row"><span>${t}<span class="bar" style="display:block;margin-top:6px"><i style="width:${Math.min(100, h / w * 100)}%"></i></span></span><em style="${h >= w ? "color:var(--ok)" : ""}">${h >= w ? "Done" : `${h} of ${w}`}</em></div></li>`).join("")}</ul>`; }
+const rankCard = () => { const s = stats(), r = rankNow(s), nx = RANKS[r + 1], left = nx ? nx.need(s).filter(n => n[1] < n[2]).length : 0; return `<h2>Your rank</h2>${ui.won || ""}<ul class="rows">${row("rank", "", RANKS[r].n, nx ? `${plural(left, "goal")} left before ${nx.n.toLowerCase()}` : "The highest rank", `${plural(badgesNow(s).length, "badge")}`)}</ul>`; };
+function rankPage() {
+  const s = stats(), r = rankNow(s), got = badgesNow(s).map(b => b[0]);
+  return `<div class="pad narrow">${back("Back to the program")}<h1>${RANKS[r].n}</h1><p>Ranks count accuracy and sound judgement, never speed. Everything you had already done counts, and you cannot lose a rank.</p>${RANKS[r + 1] ? `<h2>Next: ${RANKS[r + 1].n.toLowerCase()}</h2>${needs(s, r + 1)}` : `<p class="note r">You have reached the top rank.</p>`}
+  <h2>Badges, ${got.length} of ${BADGES.length}</h2><ul class="badges">${BADGES.map(b => `<li class="${got.includes(b[0]) ? "" : "off"}">${medal(b, got.includes(b[0]))}<b>${b[1]}</b><small>${b[2]}${got.includes(b[0]) ? " Earned." : ""}</small></li>`).join("")}</ul><h2>All ranks</h2><ol>${RANKS.map((x, i) => `<li>${x.n}${i === r ? " (you are here)" : ""}</li>`).join("")}</ol><p class="soft">These ranks belong to this app. They are not job grades or qualifications.</p></div>`;
+}
+
+/* ---------- Call it: quick forecasts about tomorrow ---------- */
+const quick = () => Object.entries(S.fc).filter(([, f]) => f.g && !f.del);
+const callsDue = () => quick().filter(([, f]) => f.r == null && (f.c < day() || f.c === day() && new Date().getHours() >= 18));
+const callsToday = () => { const wd = new Date(day(1) + "T12:00").getDay(), l = CALLS.map((_, i) => i).filter(i => !CALLS[i][1] || wd > 1 && wd < 6), n = dayNo() * 3; return [0, 1, 2].map(i => l[(n + i) % l.length]); };
+function callPage() {
+  const due1 = callsDue(), ids = callsToday(), all = Object.values(S.fc).filter(f => !f.del && typeof f.r === "number"), P = ui.calls ||= {};
+  const bands = [[1, 20], [21, 40], [41, 60], [61, 80], [81, 99]].map(([a, b]) => { const l = all.filter(f => f.p >= a && f.p <= b); return [a, b, l.length, l.length && Math.round(l.reduce((s, f) => s + +f.p, 0) / l.length), l.filter(f => f.r).length]; }).filter(x => x[2]);
+  const sure = all.filter(f => f.p >= 70 || f.p <= 30), hit = sure.filter(f => (f.p >= 50) === !!f.r).length, said = sure.reduce((s, f) => s + Math.max(f.p, 100 - f.p), 0) / sure.length, was = hit / sure.length * 100;
+  return `<div class="pad narrow">${back("All games")}<h1>Call it</h1><p>Put a number on three small, real questions about tomorrow. Come back to score them, and learn how far to trust your own confidence.</p>${ui.won || ""}
+  ${due1.length ? `<h2>What happened?</h2><ul class="rows">${due1.map(([id, f]) => `<li style="padding:12px 2px"><b>${esc(f.q)}</b><p class="soft" style="margin:2px 0 8px">Asked on ${nice(day(Math.round((Date.parse(f.c) - Date.parse(day())) / 864e5) - 1))}. You said ${f.p}%.</p><div class="acts" style="margin:0"><button data-a="cres" data-v="${id}" data-m="1">Yes</button><button data-a="cres" data-v="${id}" data-m="0">No</button><button class="txt" data-a="cres" data-v="${id}">Can’t tell</button></div></li>`).join("")}</ul>` : ""}
+  <h2>Tomorrow</h2>${ids.map(i => { const id = `c${day()}-${i}`, f = S.fc[id]; return `<div class="call"><p class="q">${CALLS[i][0]}</p>${f ? `<p>You said <b>${f.p}%</b>, ${termText(f.p).toLowerCase()}. Score it from 18:00 tomorrow.</p>` : `<p id="cl-${i}"><b>${P[i] ?? 50}%</b>, ${termText(+(P[i] ?? 50)).toLowerCase()}</p><label class="sr" for="ci-${i}">Probability of yes</label><input type="range" id="ci-${i}" data-call="${i}" min="1" max="99" value="${P[i] ?? 50}"><div class="ends"><span>No</span><span>Yes</span></div><button data-a="cadd" data-v="${i}">Lock it in</button>`}</div>`; }).join("")}
+  <h2>How well you judge</h2>${all.length ? `<div class="stat"><span><b>${(all.reduce((s, f) => s + (f.p / 100 - f.r) ** 2, 0) / all.length).toFixed(2)}</b>average Brier score</span><span><b>${all.length}</b>scored, with your forecast log</span></div><p class="soft">Lower is better. Zero is perfect, and always saying 50% scores 0.25.</p><table class="mx"><thead><tr><th>When you said</th><th>Your average</th><th>It happened</th></tr></thead><tbody>${bands.map(b => `<tr><td>${b[0]} to ${b[1]}%</td><td>${b[3]}%</td><td>${b[4]} of ${b[2]} (${Math.round(b[4] / b[2] * 100)}%)</td></tr>`).join("")}</tbody></table><p class="note">${sure.length < 10 ? `Well-judged numbers match in the last two columns. You need ${plural(10 - sure.length, "more score")} at 30% or less, or 70% or more, before the pattern means much.` : was < said - 10 ? `When you felt sure, you averaged ${Math.round(said)}% and were right ${Math.round(was)}% of the time. That suggests that you are overconfident. Move your numbers closer to 50%.` : was > said + 10 ? `When you felt sure, you averaged ${Math.round(said)}% and were right ${Math.round(was)}% of the time. You know more than you think. Be bolder.` : `When you felt sure, you averaged ${Math.round(said)}% and were right ${Math.round(was)}% of the time. Your confidence is about right.`}</p>` : `<p class="soft">Nothing scored yet. Your first results will be ready tomorrow evening.</p>`}<p class="soft">Longer questions belong in the <button class="txt" data-a="forecasts" style="min-height:0;padding:0">forecast log</button>.</p></div>`;
+}
+
+/* ---------- Challenge a colleague: everything travels in the code, so there is no server and no account ---------- */
+const SITE = "https://cbckhk6h4v-eng.github.io/a-trainer/";
+const sum36 = t => ([...t].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 1296, 7)).toString(36).padStart(2, "0");
+const duelCode = (ids, m, name) => { const b = `${ids}.${m.toString(16).padStart(2, "0")}`, u = name ? btoa(String.fromCharCode(...new TextEncoder().encode(name.slice(0, 20)))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : ""; return `HL1.${b}.${sum36(b + u)}${u ? "." + u : ""}`; };
+const duelIds = t => t.match(/../g).map(x => parseInt(x, 36));
+function readDuel(t) {
+  const m = /HL1\.([0-9a-z]{16})\.([0-9a-f]{2})\.([0-9a-z]{2})(?:\.([\w-]{1,110}))?/.exec(t || ""); if (!m || sum36(`${m[1]}.${m[2]}${m[4] || ""}`) !== m[3]) return null;
+  const q = duelIds(m[1]); if (new Set(q).size !== 8 || q.some(i => !QUIZ[i])) return null;
+  let name = ""; try { name = new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob((m[4] || "").replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0))).slice(0, 20); } catch {}
+  return { ids: m[1], m: parseInt(m[2], 16), name };
+}
+function takePlay(h) { if (!h.startsWith("play=")) return false; let t = h; try { t = decodeURIComponent(h); } catch {} const d = readDuel(t); act = null; clearInterval(tick); tab = "games"; sub = "duel"; ui.duel = d; ui.duelErr = !d; history.replaceState(null, "", "#games"); return true; }
+const bits = m => [...Array(8).keys()].filter(i => m >> i & 1).length;
+const duelText = () => { const d = ui.duel, m = S.duel[d.ids].m; return `I got ${bits(m)} of 8 on this Highly Likely quiz. ${d.m == null ? "Can you beat it?" : "Here is how we compare."} ${SITE}#play=${duelCode(d.ids, m, ui.duelName?.trim())}`; };
+function duelPage() {
+  const d = ui.duel, me = d && S.duel[d.ids], who = d?.name ? esc(d.name) : "Your colleague", both = me && d.m != null, a = me && bits(me.m), b = d?.m != null && bits(d.m);
+  const send = me ? `<h2>${both ? "Send your result back" : "Send the challenge"}</h2><label for="dname">Your first name or a nickname (optional)</label><p class="soft">Anyone who gets the link can see it.</p><input type="text" id="dname" maxlength="20" value="${esc(ui.duelName)}" autocomplete="off"><div class="acts"><button class="go" data-a="dcopy">Copy the message</button>${navigator.share ? `<button data-a="dshare">Share</button>` : ""}</div><div id="dmsg" role="status"></div>` : "";
+  return `<div class="pad narrow">${back("All games")}<h1>Challenge a colleague</h1><p>Answer eight questions, then send a link. Your colleague gets the same eight, with no account and no sign-up.</p>
+  ${ui.duelErr ? `<p class="note w">That code did not work. Copy the whole message again. If it still fails, update the app by closing and reopening it.</p>` : ""}
+  ${both ? `<h2>${a > b ? "You win" : a < b ? `${who} wins` : "A draw"}</h2><div class="stat"><span><b>${a} of 8</b>you</span><span><b>${b} of 8</b>${d.name ? who : "your colleague"}</span></div><table class="mx"><thead><tr><th>Question</th><th>You</th><th>${d.name ? who : "Them"}</th></tr></thead><tbody>${duelIds(d.ids).map((q, i) => `<tr><td>${esc(QUIZ[q][1])}</td>${[me.m, d.m].map(m => `<td class="${m >> i & 1 ? "" : "x"}">${m >> i & 1 ? "Right" : "Wrong"}</td>`).join("")}</tr>`).join("")}</tbody></table>${send}` : me ? `<h2>Your score</h2><p class="big">${a} of 8</p>${send}` : d ? `<p class="q">${who} got ${b} of 8. Can you beat that?</p><button class="go" data-a="dplay">Take the challenge</button>` : ""}
+  <h2>${d ? "Start another" : "Start one"}</h2><button class="${d ? "" : "go"}" data-a="dnew">New challenge</button><h2>Got a code?</h2><label for="din">Paste the message or the link</label><textarea id="din" style="min-height:80px" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><div class="acts"><button data-a="din">Open it</button></div><p class="soft">The link holds the question numbers, which ones you got right, and any name you type. You can answer each set once.</p></div>`;
+}
 
 /* ---------- technique picker, sector, progress report and expert review ---------- */
 function methodsPage() {
@@ -471,14 +603,17 @@ function report() {
   const dn = DRILLS.filter(d => S.drafts[d.id]?.day).sort((a, b) => S.drafts[a.id].day < S.drafts[b.id].day ? -1 : 1);
   out.push(["Writing", [`${dn.length} of ${DRILLS.length} drills finished.`, ...dn.slice(-10).reverse().map(d => { const m = Object.values(S.drafts[d.id].m || {}); return `${d.t}, ${nice(S.drafts[d.id].day)}${m.length ? `, self-marked ${avg(m).toFixed(1)} out of 3` : ""}.`; }), ...(dn.length > 10 ? [`The latest 10 are listed.`] : [])]]);
   out.push(["Quiz, words and labs", [qs.length ? `Quiz: ${qs.filter(([, r]) => r.ok).length} of ${qs.length} questions right at the last attempt (${pc(qs.filter(([, r]) => r.ok).length, qs.length)}%).` : "Quiz: none answered yet.", `Words: ${seen().length} started, ${seen().filter(w => S.words[w[0]].b >= 4).length} well known.`, `Labs: ${labs.length} of ${LABS.length} finished.`]]);
-  out.push(["Forecasts", [sc.length ? `${sc.length} scored, average Brier score ${(sc.reduce((s, f) => s + (f.p / 100 - f.r) ** 2, 0) / sc.length).toFixed(2)}. Lower is better, and always saying 50% scores 0.25.` : "None scored yet.", `${fc.length - sc.length} open.`]]);
+  const own = fc.filter(f => !f.g), ownSc = own.filter(f => typeof f.r === "number");
+  out[0][1].push(`Rank in the app: ${RANKS[rankNow()].n}, with ${plural(badgesNow().length, "badge")}.`);
+  if (told()) out.push(["The Lantern case", [`${told()} of ${SERIAL.length} reports read. ${SERIAL.filter((x, i) => S.story[i]?.a === 0).length} of ${SERIAL.filter((x, i) => S.story[i]?.a != null).length} choices were the best one.`]]);
+  out.push(["Forecasts", [sc.length ? `${sc.length} scored, average Brier score ${(sc.reduce((s, f) => s + (f.p / 100 - f.r) ** 2, 0) / sc.length).toFixed(2)}. Lower is better, and always saying 50% scores 0.25.` : "None scored yet.", `${ownSc.length} of these came from the forecast log and ${sc.length - ownSc.length} from Call it.`, `${fc.length - sc.length} open.`]]);
   return out.filter(x => x[1].length);
 }
 const NOTE = "Quiz, lab and test scores come from the app. Work ticks and self-marks are the trainee’s own. Gate marks are those entered in the app after a mentor’s review.";
 const mentorText = () => [`HIGHLY LIKELY: PROGRESS REPORT\n${nice(day())}`, ...report().map(([h, l]) => `${h.toUpperCase()}\n${l.map(x => "- " + x).join("\n")}`), ...(S.set.reflect?.v?.trim() ? ["REFLECTION\n" + S.set.reflect.v.trim()] : []), NOTE].join("\n\n");
 const mentorPage = () => `<div class="pad narrow">${back("Back to the program")}<h1>Progress report</h1><p>Share this with your mentor before a review. It does not include your drafts or the wording of your forecasts.</p><label for="reflect">Your reflection (optional)</label><p class="soft">What went well, what did not, and what you want help with.</p><textarea id="reflect" data-s="reflect" maxlength="1500" style="min-height:110px">${esc(S.set.reflect?.v)}</textarea><div class="acts"><button class="go" data-a="mcopy">Copy the report</button>${PHONE ? `<button data-a="mfile">Share as a file</button>` : ""}</div><div id="mmsg" role="status"></div>${report().map(([h, l]) => `<h2>${h}</h2><ul>${l.map(x => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")}<p class="soft">${NOTE}</p></div>`;
 
-const REVT = [["q", "Quiz questions"], ["d", "Writing drills"], ["l", "Labs"], ["g", "Game rounds"], ["m", "Techniques"], ["w", "Words"]];
+const REVT = [["q", "Quiz questions"], ["d", "Writing drills"], ["l", "Labs"], ["g", "Game rounds"], ["m", "Techniques"], ["w", "Words"], ["s", "The Lantern case"]];
 const srcLink = k => SRC[k] ? `<p class="soft">Source: <a href="${SRC[k][1]}" target="_blank" rel="noopener">${SRC[k][0]}</a></p>` : "";
 let revCache; // content does not change while the app is open
 function revItems() {
@@ -496,6 +631,10 @@ function revItems() {
   ACH.forEach((c, i) => add("g", "g-ach-" + i, c.tr, "Rule it out: " + c.t, `<p>${c.b}</p>${li(c.e.map(e => `${e[0]} <b>${e[1].length ? "Against: " + e[1].map(x => c.h[x]).join("; ") : "Against none"}.</b> ${e[2]}`))}<p><b>Best supported:</b> ${c.h[c.a]}</p>`));
   SORTS.forEach((q, i) => add("g", "g-sort-" + i, q[3] === "method" ? "" : q[3], "Name the type: " + q[0], `<p><b>${KINDS[q[3]][q[1]]}.</b> ${q[2]}</p>`));
   METHODS.forEach(m => add("m", "m-" + m.id, "", m.n, `<p>${m.is}</p>${li(m.s)}<p>${m.ex}</p><p>Helps against: ${m.bias.toLowerCase()}. ${m.mind}</p>`));
+  FAKES.forEach((x, i) => add("g", "g-fake-" + i, x.tr, "Spot the fake: " + x.t, `<p><b>Planted:</b> ${x.r[0]}</p><p>Genuine:</p>${li(x.r.slice(1))}<p>${x.w}</p>`));
+  FLASHES.forEach((x, i) => add("g", "g-flash-" + i, x.tr, "Beat the clock: " + x.t, `<p>${x.ask}</p>${li(x.m.map(m => m[1]))}${x.q.map(q => `<p>${q[0]} <b>${q[1][0]}</b> <span class="soft">(not: ${q[1].slice(1).join("; ")})</span> ${q[2]}</p>`).join("")}`));
+  const tell = v => typeof v === "function" ? `${v({ plant: 1, dev: 1, warn: 1 })} <span class="soft">Or, after a poor choice:</span> ${v({})}` : v;
+  SERIAL.forEach((x, i) => add("s", "s-" + i, "", `Report ${i + 1}: ${x[0]}`, `<p class="soft">Chapter ${Math.floor(i / 5) + 1}: ${CHAPTERS[Math.floor(i / 5)][0]}</p><p>${tell(x[1])}</p>${i % 5 === 4 ? `<p><b>Forecast:</b> ${x[2]}</p><p><b>${x[3] ? "It happened." : "It did not happen."}</b> ${tell(x[4])}</p>` : `<p>${x[2]}</p><p><b>Best:</b> ${x[3][0]} <span class="soft">(not: ${x[3].slice(1).join("; ")})</span></p><p>${CAST[x[4]].s}: “${x[5]}” Or: “${x[6]}”</p><p>${x[7]}</p>`}`));
   add("g", "g-swap", "", "Swap sprint: plain words", li(SWAPS.map(x => `${x[0]}: <b>${x[1]}</b>`))); return revCache = out;
 }
 const revCard = x => { const r = S.rev[x.id] || {}; return `<div class="rev"><p class="basis ${x.b}">${BASES[x.b][0]}</p><h3>${esc(x.t)}</h3>${x.h}<div class="acts"><button data-a="rv" data-v="${x.id}" data-m="1" aria-pressed="${r.ok === 1}" class="${r.ok === 1 ? "right" : ""}">Looks right</button><button data-a="rv" data-v="${x.id}" data-m="0" aria-pressed="${r.ok === 0}" class="${r.ok === 0 ? "wrong" : ""}">Needs a change</button></div>${r.ok === 0 ? `<label for="n-${x.id}">What should change?</label><textarea id="n-${x.id}" data-r="${x.id}" maxlength="1500" style="min-height:90px">${esc(r.n)}</textarea>` : ""}</div>`; };
@@ -513,7 +652,20 @@ function revReport() {
 
 /* ---------- actions ---------- */
 const DO = {
-  tab: v => go(v), back: () => go(tab), week: v => go("program", v), forecasts: () => go("program", "forecasts"), rules: () => go("program", "rules"), phone: () => go("program", "phone"),
+  tab: v => go(v), back: () => go(tab), case2: () => go("today", "case"), rank: () => go("program", "rank"), call: () => go("games", "call"), duel: () => go("games", "duel"),
+  read() { const n = told(); if (!storyOpen()) return; act = { k: "story", n, a: null, v: 50, ord: shuf([0, 1, 2]) }; render(); },
+  spick(v) { const a = act; if (a.a != null) return; a.a = +v; put("story", a.n, { a: a.a, d: day() }); finish("case"); a.won = award(); answered(a.a === 0); },
+  slock() { const a = act; if (a.a != null) return; a.a = 1; put("story", a.n, { p: a.v, d: day() }); finish("case"); a.won = award(); say("Locked in"); render(true); $("next").focus({ preventScroll: true }); $("next").scrollIntoView({ block: "nearest" }); },
+  flashgo(v) { act.slow = +v; act.end = Date.now() + 120000 * act.slow; render(); clock(); },
+  fpick(v, b) { const a = act; if (a.a != null) return; a.p[b.dataset.m] = +v; const y = scrollY; render(true); scrollTo(0, y); clock(); document.querySelector(`[data-a=fpick][data-m="${b.dataset.m}"][data-v="${v}"]`)?.focus({ preventScroll: true }); },
+  fsend() { if (act.a == null) sendBrief(false); },
+  cadd(v) { put("fc", `c${day()}-${v}`, { q: CALLS[v][0], p: +(ui.calls?.[v] ?? 50), c: day(1), g: 1 }); if (callsToday().every(i => S.fc[`c${day()}-${i}`])) finish("call"); render(true); say("Locked in"); },
+  cres(v, b) { put("fc", v, b.dataset.m == null ? { del: true } : { r: +b.dataset.m }); ui.won = award(); render(true); say("Scored"); },
+  dnew() { const l = shuf(QUIZ.map((_, i) => i).filter(i => !QUIZ[i][4])).slice(0, 8); ui.duel = { ids: l.map(i => i.toString(36).padStart(2, "0")).join("") }; ui.duelErr = 0; DO.dplay(); },
+  dplay() { act = { k: "quiz", duel: ui.duel.ids, m: 0, i: 0, s: 0, a: null, qs: duelIds(ui.duel.ids).map(fromBank) }; render(); },
+  din() { ui.duel = readDuel($("din").value); ui.duelErr = !ui.duel; render(); },
+  async dcopy() { await copyText(duelText(), $("dmsg"), "Copied. Paste it into a message."); },
+  async dshare() { try { await navigator.share({ text: duelText() }); } catch (e) { if (e?.name !== "AbortError") $("dmsg").textContent = "Sharing was blocked. Copy the message instead."; } }, week: v => go("program", v), forecasts: () => go("program", "forecasts"), rules: () => go("program", "rules"), phone: () => go("program", "phone"),
   async install() { const p = prompt; if (!p) return; prompt = null; p.prompt(); await p.userChoice; render(true); },
   async bcopy() { if (await copyText(await pack(), $("bmsg"), "Copied. Paste it into the app on your other device, or into Notes to keep it.")) markCopy(); $("bmsg").scrollIntoView({ block: "center" }); },
   async bfile() { if (await sendText("Highly Likely progress", await pack(), `highly-likely-${day()}.txt`, $("bmsg"))) { markCopy(); if ($("blast")) $("blast").textContent = "Copy made today."; } },
@@ -535,18 +687,19 @@ const DO = {
   lsel(v) { const a = act, s = LABS.find(l => l.id === a.id).steps[a.i], i = a.sel.indexOf(+v); if (a.a != null) return; if (s.k === "ask") { if (i < 0) a.sel.push(+v); if (a.sel.length === s.budget) { a.a = +(a.sel.filter(x => s.items[x][2]).length >= 3); a.s += a.a; return answered(!!a.a); } } else i < 0 ? a.sel.push(+v) : a.sel.splice(i, 1); render(true); document.querySelector(`[data-a=lsel][data-v="${v}"]`)?.focus({ preventScroll: true }); },
   lsub() { const a = act, s = LABS.find(l => l.id === a.id).steps[a.i]; a.a = +(s.k === "multi" ? s.right.length === a.sel.length && s.right.every(x => a.sel.includes(x)) : s.k === "order" ? a.sel.every((x, i) => x === i) : s.k === "slide" ? Math.abs(a.v - s.target) <= s.tol : TOOLS[s.tool].ok(a.p2 || [230, 200])); a.s += a.a; answered(!!a.a); },
   async copyq(_, b) { const q = tbOut().qy; if (!q) return; try { await navigator.clipboard.writeText(q); b.textContent = "Copied"; } catch { b.textContent = "Select the text to copy it"; } setTimeout(() => { if (b.isConnected) b.textContent = "Copy search"; }, 2000); },
-  next() { const a = act; if (a.k === "lab") { a.i++; if (a.i >= LABS.find(l => l.id === a.id).steps.length) wrap(a); else startStep(a); return render(); } a.a = null; a.i++; a.p = {}; a.hit = []; a.bad = []; a.sel = []; a.v = 50; const n = a.k === "quiz" ? a.qs.length : a.k === "words" ? a.steps.length : a.rounds.length; if (a.i >= n) wrap(a); render(); },
+  next() { const a = act; if (a.k === "story") { act = null; return go("today", "case"); } if (a.k === "lab") { a.i++; if (a.i >= LABS.find(l => l.id === a.id).steps.length) wrap(a); else startStep(a); return render(); } a.a = null; a.i++; a.p = {}; a.hit = []; a.bad = []; a.sel = []; a.v = 50; const n = a.k === "quiz" ? a.qs.length : a.k === "words" ? a.steps.length : a.rounds.length; if (a.i >= n) wrap(a); render(); },
   pick(v) {
     const a = act; v = +v;
     if (a.k === "swap") { const q = a.qs[a.i % a.qs.length], ok = v === q.r; if (ok) a.right++; a.last = `${ok ? "Right" : "No"}: “${q.q}” becomes “${q.o[q.r]}”.`; a.i++; render(true); clock(); return; }
     if (a.a != null) return; a.a = v; let ok;
-    if (a.k === "quiz") { const q = a.qs[a.i]; ok = v === q.r; if (ok) a.s++; else (a.miss ||= []).push(a.i); if (q.id !== "") put("q", q.id, { ok: ok ? 1 : 0, n: (S.q[q.id]?.n || 0) + 1 }); }
+    if (a.k === "quiz") { const q = a.qs[a.i]; ok = v === q.r; if (ok) { a.s++; if (a.duel) a.m |= 1 << a.i; } else (a.miss ||= []).push(a.i); if (q.id !== "") put("q", q.id, { ok: ok ? 1 : 0, n: (S.q[q.id]?.n || 0) + 1 }); }
     else if (a.k === "words") {
       const s = a.steps[a.i], r = S.words[s.w], due1 = !r || r.d <= day(); ok = v === s.r;
       if (!s.again) { if (ok) { a.s++; if (due1) { const b = Math.min((r?.b ?? -1) + 1, 5); put("words", s.w, { b, d: day([1, 2, 4, 8, 16, 35][b]) }); } } else put("words", s.w, { b: 0, d: day(1) }); }
       if (!ok) a.steps.splice(-1, 0, clozeStep(word(s.w), 1));
     } else if (a.k === "echo") { ok = v === ECHO[a.rounds[a.i]].n - 1; a.max++; if (ok) a.s++; }
     else if (a.k === "sort") { ok = v === SORTS[a.rounds[a.i]][1]; a.max++; if (ok) a.s++; }
+    else if (a.k === "fake") { ok = a.ords[a.i][v] === 0; a.max++; if (ok) a.s++; }
     else if (a.k === "ach") { ok = v === ACH[a.c].a; a.max++; if (ok) a.s++; }
     answered(ok);
   },
@@ -562,13 +715,13 @@ const DO = {
   filter(v) { filter = +v; render(true); document.querySelector(`[data-a=filter][data-v="${v}"]`)?.focus({ preventScroll: true }); },
   setweek(v) { put("set", "week", { v: +v }); go("today"); },
   mark(v, b) { const m = +b.dataset.m; put("done", v, { v: S.done[v]?.v === m ? 0 : m }); render(true); document.querySelector(`[data-v="${v}"][data-m="${m}"]`)?.focus({ preventScroll: true }); },
-  check(v) { const d = DRILLS.find(x => x.id === v), t = $("draft").value; if (count(t) < d.min) { $("derr").textContent = `Write at least ${d.min} words, then check it.`; return; } $("derr").textContent = ""; ui.checked = v; put("drafts", v, { text: t, day: day() }); finish("write"); $("result").innerHTML = result(d, t); $("self").innerHTML = selfMark(d); $("result").scrollIntoView({ block: "start" }); },
+  check(v) { const d = DRILLS.find(x => x.id === v), t = $("draft").value; if (count(t) < d.min) { $("derr").textContent = `Write at least ${d.min} words, then check it.`; return; } $("derr").textContent = ""; ui.checked = v; put("drafts", v, { text: t, day: day() }); finish("write"); $("result").innerHTML = award() + result(d, t); $("self").innerHTML = selfMark(d); $("result").scrollIntoView({ block: "start" }); },
   ask: (v, b) => ask(DRILLS.find(x => x.id === v), b),
   fadd() { const q = $("fq").value.trim(), c = $("fc").value; if (count(q) < 3) { $("ferr").textContent = "Write a question that will have a yes or no answer."; return; } if (!c || c < day()) { $("ferr").textContent = "Choose a closing date from today onwards."; return; } put("fc", "f" + Date.now().toString(36), { q, p: +$("fp").value, c }); ui.f = null; render(true); say("Forecast saved"); },
-  res(v, b) { put("fc", v, { r: +b.dataset.m }); render(true); },
+  res(v, b) { put("fc", v, { r: +b.dataset.m }); award(); render(true); },
   fdel(v) { if (ui.del === v) { put("fc", v, { del: true }); ui.del = null; } else ui.del = v; render(true); },
   reset() { ui.reset = 1; render(true); }, resetNo() { ui.reset = 0; render(true); },
-  resetYes() { const t = Date.now(); ui = {}; put("set", "epoch", { v: t }); put("set", "week", { v: 1 }); if (S.set.reflect) put("set", "reflect", { v: "" }); prune(); NAMES.forEach(n => dirty.add(n)); keep(); go("today"); }
+  resetYes() { const t = Date.now(); ui = {}; put("set", "epoch", { v: t }); put("set", "week", { v: 1 }); if (S.set.rank) put("set", "rank", { v: 0 }); if (S.set.badges) put("set", "badges", { v: "" }); if (S.set.reflect) put("set", "reflect", { v: "" }); prune(); NAMES.forEach(n => dirty.add(n)); keep(); go("today"); }
 };
 document.addEventListener("click", e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled) DO[b.dataset.a](b.dataset.v, b); });
 document.addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("g[data-a]")) { e.preventDefault(); DO[e.target.dataset.a](e.target.dataset.v); } });
@@ -576,7 +729,9 @@ document.addEventListener("input", e => {
   const t = e.target;
   if (t.id === "draft") { put("drafts", t.dataset.v, { text: t.value }); $("count").textContent = `${count(t.value)} of ${DRILLS.find(d => d.id === t.dataset.v).max} words`; }
   else if (t.id === "own") act.own = t.value;
-  else if (t.id === "yr") { act.v = +t.value; $("yv").textContent = t.value + "%"; }
+  else if (t.id === "yr") { act.v = +t.value; $("yv").textContent = t.value + "%"; if ($("ytm")) $("ytm").textContent = termText(+t.value); }
+  else if (t.dataset.call) { (ui.calls ||= {})[t.dataset.call] = +t.value; $("cl-" + t.dataset.call).innerHTML = `<b>${+t.value}%</b>, ${termText(+t.value).toLowerCase()}`; }
+  else if (t.id === "dname") ui.duelName = t.value;
   else if (t.id === "lv") { act.v = +t.value; $("yv").textContent = act.v.toLocaleString("en-GB") + LABS.find(l => l.id === act.id).steps[act.i].unit; drawTool(); }
   else if (t.dataset.z) { act.z[t.dataset.z] = +t.value; drawTool(); }
   else if (t.dataset.tb) { TB()[t.dataset.tb] = t.value; const o = tbOut(); $("tb-q").textContent = o.qy || "Your search appears here."; $("tb-open").href = "https://www.google.com/search?q=" + encodeURIComponent(o.qy); $("tb-utc").textContent = o.utc; $("tb-geo").textContent = o.geo; }
@@ -593,7 +748,7 @@ document.addEventListener("keydown", e => { if (e.target.id !== "cv") return; co
 addEventListener("pagehide", flush);
 
 /* ---------- start ---------- */
-const start = d => { const h = location.hash.slice(1); if (d?.tab) ({ tab, sub, act, ui } = { sub: null, act: null, ui: {}, ...d }); else if (h === "review") { tab = "program"; sub = h; } else if (TABS.some(t => t[0] === h)) tab = h; render(true); clock(); };
+const start = d => { const h = location.hash.slice(1); if (d?.tab) ({ tab, sub, act, ui } = { sub: null, act: null, ui: {}, ...d }); else if (takePlay(h)); else if (h === "review") { tab = "program"; sub = h; } else if (TABS.some(t => t[0] === h)) tab = h; if (!act) ui.won = award() || ui.won; render(true); clock(); };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ tab, sub, act, ui }));
 if (PHONE) { navigator.storage?.persist?.().catch(() => {}); if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {}); }

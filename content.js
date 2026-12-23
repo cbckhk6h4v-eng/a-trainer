@@ -214,9 +214,9 @@ const GRADES = [
 ["A long-standing, accurate contact says a cousin told him the factory will close. Nothing else supports it.",1,"C","The source is reliable, but the information is second-hand and uncorroborated."],
 ["An unsigned note says a councillor takes bribes. There is no way to assess the claim.",2,"D","The source is untested. With no means of assessing the claim, D fits."],
 ["A man caught inventing two earlier reports says he saw weapons unloaded. Port cameras show the berth was empty.",3,"E","There are grounds to doubt him, so 3. The footage gives reason to believe the claim is false, so E."],
-["A trusted contact relays what a driver told her about a night convoy. A separate officer, graded A, saw the same convoy.",1,"B","She knows it indirectly, but separate A-graded reporting corroborates it."],
+["A trusted contact relays what a driver told her about a night convoy. A police officer also saw the convoy herself.",1,"B","She knows it only from the driver, but the officer’s own sighting supports it."],
 ["A new online tipster repeats a rumour from a friend about a planned march.",2,"C","No track record, and the information is second-hand with no support."],
-["A source with a record of exaggerating says his brother saw police at the farm. A separate officer, graded A, confirms it.",3,"B","Doubts about the source remain, but the information is corroborated."],
+["A source with a record of exaggerating says his brother saw police at the farm. An officer who was at the farm confirms it.",3,"B","Doubts about the source remain, but the information is corroborated."],
 ["A new source passes on a colleague’s account of a warehouse fire. The fire service log, first-hand, matches it.",2,"B","The source is untested. The claim is indirect but independently corroborated."],
 ["A reliable contact forwards an anonymous message with no detail that can be checked.",1,"D","The contact is reliable, but nobody can assess the message itself."]
 ];
