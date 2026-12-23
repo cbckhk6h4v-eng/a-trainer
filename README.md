@@ -22,7 +22,7 @@ There is no account or server, so each device keeps its own progress. In the app
 
 ## Change the content
 
-Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, and more writing drills in `drills.js`. Techniques are in `methods.js`. Longer papers, the skill areas and the trial questions are in `papers.js`. The `remind` folder holds the calendar files for the daily reminder. Sources, and the record of what each item rests on, are in `sources.js`. After any change, edit the version text on line 2 of `sw.js` so that installed copies update.
+Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, police lessons in `police.js`, and more writing drills in `drills.js`. Techniques are in `methods.js`. Longer papers, the skill areas and the trial questions are in `papers.js`. The `remind` folder holds the calendar files for the daily reminder. Sources, and the record of what each item rests on, are in `sources.js`. After any change, edit the version text on line 2 of `sw.js` so that installed copies update.
 
 The Cabin font is used under the SIL Open Font License (`font-license.txt`).
 
@@ -30,3 +30,9 @@ Pictures, all cropped and recoloured for this app:
 
 - `bg-today.webp`: World Bank [Light Every Night](https://registry.opendata.aws/wb-light-every-night/), monthly composite for October 2023, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 - The other `bg-` files: contains modified Copernicus Sentinel data 2023 and 2025, from the [Sentinel-2 open archive](https://registry.opendata.aws/sentinel-2-l2a-cogs/).
+
+## The College of Policing guide
+
+`Intelligence-management-app-professional-guidance-2025.pdf` is a complete, unaltered copy of *Intelligence management APP: Professional guidance to analysis* (October 2025), from the [College of Policing](https://library.college.police.uk/docs/CoP/Intelligence-management-app-professional-guidance-2025.pdf). © College of Policing Limited (2025).
+
+Contains information licensed under the [Non-commercial College licence](https://www.college.police.uk/non-commercial-college-licence), version 1.2. The licence does not allow commercial use or adapted versions. The police lessons in the app explain the guide's ideas in our own words. This project is not produced or endorsed by the College.

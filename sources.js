@@ -54,11 +54,12 @@ function basisOf(type, id) {
   if (type === "q") { const s = QUIZ[k][5] || BASIS[k]; return s ? ["src", s] : [WORKED.includes(+k) ? "made" : "own"]; }
   if (type === "w") return OWN_WORDS.includes(k) ? ["own"] : ["src", "dict"];
   if (type === "p") return ["own"];
+  if (type === "c") return ["src", "copAnalysis"];
   if (type === "s") return [k % 5 === 4 ? "made" : "own"];
   if (type === "m") return ["src", "quick"];
   if (type === "d") return DRILLS.find(d => d.id === k).needs.includes("prob") ? ["own"] : ["made", src];
   if (type === "l") return /fus/.test(k) ? ["own"] : ["made", src];
-  if (/^sort/.test(k)) { const t = SORTS[k.split("-")[1]][3]; return t === "method" ? ["src", "quick"] : t === "police" ? ["src", "copProducts"] : ["own"]; }
+  if (/^sort/.test(k)) { const t = SORTS[k.split("-")[1]][3]; return t === "method" ? ["src", "quick"] : t === "police" ? ["src", SORTS[k.split("-")[1]][4] ? "copAnalysis" : "copProducts"] : ["own"]; }
   if (/^echo|^ach|^fake/.test(k)) return ["made"];
   return ["own", /^grade/.test(k) ? "cop" : /^nato/.test(k) ? "jdp" : undefined];
 }
