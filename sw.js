@@ -1,5 +1,5 @@
 // Keeps the whole app on the device so that it opens without a connection.
-const CACHE = "analyst-trainer-e8482b4c30";
+const CACHE = "analyst-trainer-b12d3c9b1f";
 const FILES = ["./", "index.html", "style.css", "content.js", "labs.js", "sectors.js", "drills.js", "methods.js", "sources.js", "app.js", "bg-today.webp", "bg-program.webp", "bg-games.webp", "bg-labs.webp", "bg-words.webp", "bg-write.webp", "manifest.webmanifest", "cabin-400.woff2", "cabin-600.woff2", "cabin-700.woff2", "icon-192.png", "icon-512.png", "apple-touch-icon.png"];
 self.addEventListener("install", e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith("analyst-trainer-") && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));

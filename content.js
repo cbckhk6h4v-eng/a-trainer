@@ -243,36 +243,34 @@ const ECHO = [
 {t:"Was the mayor bribed?",r:["Anonymous post on a forum","The same text on a second forum an hour later","A video reading the post aloud","A local site: “Users online say the mayor was bribed.”"],n:1,w:"One anonymous post, copied. Volume makes it look stronger than it is."}
 ];
 
-// Rule it out: for each item of evidence, which hypotheses does it count against? x = indexes; [] means none
+// Rule it out: b is what happened, t the question, h three explanations, a the one that survives.
+// Each clue lists the explanations that it counts against ([] means none). Nothing may count against the survivor, and each of the others needs at least one clear clue.
 const ACH = [
-{t:"Why did the cargo ship Meridian go silent for 30 hours?",h:["Equipment failure","Hiding a port call","Attacked at sea"],e:[
-["The ship’s position signal stopped at 0200.",[],"All three would cause this. It is not diagnostic."],
-["The crew made no distress call, and later arrived unharmed and unconcerned.",[2],"Hard to square with an attack."],
-["Satellite radar shows a ship of the same size at a sanctioned port during the gap.",[0,2],"A failure or an attack would not put it there."],
-["The owner had complained about old radio equipment.",[],"It fits a failure, but it does not count against the others."],
-["The ship sat lower in the water after the gap, as if loaded.",[0,2],"Loading needs a port call."]],a:1},
-{t:"Why has the rebel group stopped its attacks?",h:["It is short of ammunition","It is preparing a larger attack","It has a secret truce"],e:[
-["No attacks have been recorded for six weeks.",[],"Every hypothesis explains the quiet."],
-["Two large arms deliveries reached the group last week.",[0],"A resupplied group is not short, yet the quiet continues."],
-["Fighters have been seen training with bridging equipment.",[2],"Odd behaviour for a group observing a truce."],
-["Government patrols were attacked elsewhere by a different group.",[],"This says nothing about our group."],
-["The group cancelled all leave and moved units forward.",[0,2],"This points to action, not shortage or truce."]],a:1},
-{t:"Why did the finance minister resign?",h:["Ill health","A policy dispute","A coming scandal"],e:[
-["The statement cited “personal reasons”.",[],"Any of the three could be described this way."],
-["He took a demanding job at a bank ten days later.",[0],"Hard to square with ill health."],
-["An audit cleared his department the week before.",[2],"It weakens the scandal explanation, though it does not end it."],
-["Minutes show he voted alone against the budget.",[],"It fits a dispute, but it does not count against illness or scandal."],
-["The bank’s own checks on his record found nothing of concern.",[2],"It also counts against a coming scandal."]],a:1},
-{t:"Why did the lights go out across Tarn province?",h:["Storm damage","Cyber attack","Unpaid fuel bills"],e:[
-["Power was lost at 1914 across the whole province.",[],"All three could do this."],
-["The weather service recorded calm, clear conditions.",[0],"No storm was recorded."],
-["Control-room screens were wiped at 1913.",[0,2],"Neither weather nor debt wipes screens."],
-["The supplier confirmed that the fuel account was paid up.",[2],"It removes the motive to cut supply."],
-["The regional governor blamed foreign agents.",[],"It is a claim, not evidence. He might say so in any case."]],a:1}
+{b:"The cargo ship Meridian stopped sending its position for 30 hours. Then the signal came back.",t:"Why did the signal stop?",h:["The equipment broke down", "The crew were hiding a visit to a banned port", "Pirates seized the ship"],a:1,e:[
+["The signal stopped at two in the morning, far from land.", [], "A breakdown, a secret visit or an attack could all begin like this. The clue does not help you choose."],
+["When the ship docked, the crew were unharmed, nothing was missing and nobody had asked for a ransom.", [2], "Pirates seize ships for money or cargo. Here, nobody took either."],
+["The crew had asked for new radio equipment in the spring.", [], "This makes a breakdown a little easier to believe. It does not make a secret visit or an attack any harder to believe."],
+["A technician tested the equipment the next day. It worked perfectly, and its memory showed that someone had switched it off by hand.", [0], "Equipment that works, and that was switched off by a person, did not break down."],
+["In a message sent the week before, the owner told the captain: “Switch off the signal before you reach the port.”", [0, 2], "The silence was planned in advance. That rules out a breakdown and an attack, because nobody plans those for their own ship."]]},
+{b:"A rebel group used to attack every few days. It has not attacked for six weeks.",t:"Why has it stopped?",h:["It has run out of ammunition", "It has made a secret peace deal", "It is saving its strength for a big attack"],a:2,e:[
+["The group’s leaders have said nothing in public about the pause.", [], "They would have a reason to keep quiet in all three cases, so silence does not help you choose."],
+["Photographs taken in the first week of the pause show full ammunition stores at the group’s main base.", [0], "The group stopped attacking while its stores were full, so it had not run out."],
+["The government is still bombing the group’s camps every day.", [1], "A government that had made peace with the group would not keep bombing it."],
+["A different rebel group, in another part of the country, is still attacking.", [], "This is about somebody else. It tells you nothing about why this group stopped."],
+["An order intercepted yesterday tells the group’s fighters to be ready to capture the city on Friday.", [0, 1], "A group with no ammunition could not capture a city, and a group that had made peace would not try."]]},
+{b:"The finance minister resigned without warning. His letter gave “personal reasons” and nothing more.",t:"Why did he resign?",h:["He disagreed with the government’s budget", "He was seriously ill", "He was about to be exposed in a scandal"],a:0,e:[
+["He told nobody in his office before he resigned.", [], "He might have kept any of the three to himself."],
+["Ten days later he started a demanding full-time job at a bank.", [1], "A seriously ill person is very unlikely to start a demanding job ten days later."],
+["An inquiry into his department ended the week before he resigned. It found that he had done nothing wrong.", [2], "There was no scandal left to expose. The inquiry had just cleared him."],
+["The day after he resigned, he wrote an article that attacked the budget.", [], "This supports a disagreement. But an ill man, or one facing a scandal, could dislike the budget too, so it rules nothing out."],
+["Before the bank hired him, it checked his health and his past conduct. It found no problems with either.", [1, 2], "The health check counts against illness. The conduct check counts against a scandal."]]},
+{b:"At 19:14 the whole of Tarn province lost its electricity.",t:"What caused the power cut?",h:["A storm brought down the power lines", "Someone attacked the control computers", "The fuel supplier stopped deliveries over unpaid bills"],a:1,e:[
+["Homes, hospitals and street lights all lost power.", [], "Any large power cut would do this, whatever caused it."],
+["The weather was dry and still all day.", [0], "Without a storm, a storm cannot be the cause."],
+["The province’s fuel bills were paid in full, and its power station had enough fuel for three weeks.", [2], "No bills were unpaid, and the power station had not run short."],
+["At 19:13 someone abroad logged in to the control computers and deleted everything on them.", [0, 2], "This happened one minute before the power failed. Neither a storm nor an unpaid bill can delete computer files."],
+["The provincial governor blames foreign agents, but gives no evidence.", [], "This is only a claim. It does not count against any of the three explanations."]]}
 ];
-// Vary where the surviving hypothesis sits, so its position gives nothing away.
-[[2,1],[0,1],null,[2,1]].forEach((sw, i) => { if (!sw) return; const c = ACH[i], [a, b] = sw, m = n => n === a ? b : n === b ? a : n;
-  [c.h[a], c.h[b]] = [c.h[b], c.h[a]]; c.e.forEach(e => e[1] = e[1].map(m)); c.a = m(c.a); });
 
 // Writing drills. needs: checks that apply. All people, places and events are fictional.
 const DRILLS = [

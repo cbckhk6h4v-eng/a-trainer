@@ -206,27 +206,25 @@ Object.entries(TW).forEach(([tr, l], g) => l.forEach(w => { const e = [w[0], w[1
 {t:"Has the third brigade left its barracks?",r:["Satellite image of empty vehicle sheds","A baker near the gate who says his orders have stopped","Allied summary based on the same satellite image","A news site quoting the allied summary"],n:2,w:"The image and the baker know in different ways. The summary and the news site both rest on the image.",tr:"military"},
 {t:"Is Norvane losing its biggest customer?",r:["Trade magazine: “A Norvane manager told us”","Investor blog citing the trade magazine","The customer’s published tender for a new supplier","A rating agency note that lists the magazine as its source"],n:2,w:"The manager and the tender are separate. The blog and the rating note repeat the magazine.",tr:"corporate"}
 ].forEach(x => ECHO.push(x));
-[{t:"Why have burglaries stopped on the Holt estate?",h:["Extra patrols put burglars off","The main burglar is in custody","Victims have stopped reporting"],e:[
-["No burglaries have been recorded since 6 May.",[],"All three explain an empty record."],
-["Extra patrols began on 20 May, two weeks after the drop.",[0],"A cause cannot follow its effect."],
-["Insurance claims for burglary on the estate also fell to zero.",[2],"People who had stopped calling the police would still claim."],
-["A man linked to 14 burglaries was remanded on 5 May.",[],"It fits custody, but does not count against the others."],
-["Burglaries carried on as before on the next estate, which he never visited.",[],"This is of little use here. It does not separate the three."]],a:1,tr:"police"},
-{t:"Why is the enemy massing lorries at Dalby?",h:["Preparing an attack","A supply hub for the whole front","A deception"],e:[
-["About 200 lorries arrived between 1 and 5 June.",[],"All three need lorries."],
-["Loaded lorries leave every night for four different sectors.",[0,2],"One attack would not feed four sectors, and a deception would not need full loads."],
-["The site is well camouflaged.",[2],"A deception is meant to be seen."],
-["No assault units have moved within 60 km.",[0],"An attack needs troops to carry it out."],
-["A local radio host says that war is coming.",[],"This is opinion, not evidence."]],a:1,tr:"military"},
-{t:"Why did a rival suddenly cut its prices by 20%?",h:["It is short of cash","It wants market share","Its costs have fallen"],e:[
-["The cut covers every product.",[],"All three could lead to this."],
-["Its latest accounts show cash rising for three years.",[0],"A firm with growing cash is not selling in distress."],
-["Its main raw material rose 15% in price this year.",[2],"Costs are going up, not down."],
-["It has hired 60 sales staff since March.",[0],"A firm short of cash would not add this cost."],
-["An analyst on television called the cut “desperate”.",[],"This is a view with no evidence attached."]],a:1,tr:"corporate"}
+[{b:"The Holt estate used to have three burglaries a week. The police have recorded none since 6 May.",t:"Why has the number fallen to zero?",h:["The main burglar was arrested", "Extra police patrols scared burglars away", "Victims stopped telling the police"],a:0,tr:"police",e:[
+["Shoplifting in the town centre has stayed the same all year.", [], "This is a different crime in a different place. It does not explain the burglaries."],
+["The extra patrols began on 20 May.", [1], "The burglaries had already stopped two weeks earlier. A cause cannot come after its effect."],
+["Insurance claims for burglary on the estate also fell to zero.", [2], "People who had stopped calling the police would still claim for what they had lost."],
+["On 5 May the police arrested a man for 14 burglaries on the estate. He has been in custody ever since.", [], "This supports the first explanation. On its own, it does not make the other two any harder to believe."],
+["In June, researchers asked every household on the estate. None had been burgled since 6 May.", [2], "The burglaries really did stop. They were not simply going unreported."]]},
+{b:"About 200 enemy lorries have gathered at Dalby, a town 40 km behind the front line.",t:"Why are the lorries there?",h:["To support an attack from Dalby", "To supply the whole front line", "To trick us into watching the wrong place"],a:1,tr:"military",e:[
+["The lorries arrived over five nights.", [], "An attack, a supply base and a trick could all be set up at night."],
+["The nearest enemy tanks and infantry are 60 km from Dalby, and they are moving away.", [0], "Lorries cannot attack by themselves. An attack from Dalby would need fighting troops to be moving towards it."],
+["The lorries are carefully hidden under nets and trees.", [2], "A trick works only if we see it. These lorries are being kept out of sight."],
+["Every night, lorries full of food and fuel leave Dalby for four different parts of the front line.", [0, 2], "An attack from Dalby would keep its supplies at Dalby. A trick would not need to deliver real food and fuel."],
+["A local radio presenter says that a great battle is coming.", [], "This is an opinion with nothing behind it. It does not count against any of the three."]]},
+{b:"A rival company has suddenly cut all its prices by 20%.",t:"Why did it cut its prices?",h:["It urgently needs cash", "Its own costs have fallen", "It wants to take customers from us"],a:2,tr:"corporate",e:[
+["The new prices apply in every country where it sells.", [], "The company could have done this for any of the three reasons."],
+["Its latest accounts show more cash in the bank than ever before.", [0], "A company with record cash does not urgently need more."],
+["This year, its wages rose by 6% and its raw materials by 15%.", [1], "Its costs have gone up, not down."],
+["It has just hired 60 more sales staff and doubled its advertising.", [0], "This costs a lot of money. A company that urgently needed cash would be cutting its spending."],
+["A television presenter called the price cut “desperate”.", [], "This is one person’s opinion, with no evidence behind it. It does not count against any of the three."]]}
 ].forEach(x => ACH.push(x));
-// Vary where the surviving explanation sits.
-[[4,1,0],[6,1,2]].forEach(([i, a, b]) => { const c = ACH[i], m = n => n === a ? b : n === b ? a : n; [c.h[a], c.h[b]] = [c.h[b], c.h[a]]; c.e.forEach(e => e[1] = e[1].map(m)); c.a = m(c.a); });
 [["A shop worker, new to police, says he watched two people load stolen drills into a grey van.",2,"A","He has no track record, and he saw it himself.","police"],
 ["A trusted source was told by an associate that tools are sold from a lock-up. Nothing else supports it.",1,"C","The source is reliable, but knows this only at second hand.","police"],
 ["A caller with a history of false reports says a rival trader handles stolen goods. A trader’s own stock list, graded A, shows the items.",3,"B","A poor source can still be right. He knows it indirectly, and separate information supports it.","police"]
