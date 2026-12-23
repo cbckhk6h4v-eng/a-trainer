@@ -359,7 +359,7 @@ lab("corporate", "c-fuse", "Judgement", "The Norvane judgement", "Weigh the find
  { k: "choice", tool: "findings", q: "The board must choose a sole supplier. Which recommendation follows from the evidence?", o: ["Do not rely on Norvane alone until it shows current finances", "Sign now, because no sanctions match was found", "Report Norvane to the police over its missing register entry", "Reject any firm that has ever lost power for a day"], e: "It fits the strength of the evidence and tells the board what would change the advice." }], "");
 
 /* ---------- drawings for the sector cases (plain SVG and tables) ---------- */
-TOOLS.table = { html: (z, s) => `${s.cap ? `<h3>${s.cap}</h3>` : ""}<table class="mx"><thead><tr>${s.head.map(h => `<th>${h}</th>`).join("")}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>` };
+TOOLS.table = { html: (z, s) => `${s.cap ? `<h2 class="h3">${s.cap}</h2>` : ""}<table class="mx"><thead><tr>${s.head.map(h => `<th>${h || '<span class="sr">Item</span>'}</th>`).join("")}</tr></thead><tbody>${s.rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>` };
 const chips = (k, z, l) => `<div class="chips">${l.map((t, i) => { const v = i ? String(i) : "", on = (z[k] ?? "") === v; return `<button data-a="z" data-v="${k}" data-m="${v}" aria-pressed="${on}" class="${on ? "sel" : ""}">${t}</button>`; }).join("")}</div>`;
 TOOLS.pmap = { html(z) {
   const night = [[232, 82], [246, 96], [222, 100], [252, 74], [238, 112], [262, 92], [216, 86], [244, 126], [228, 68], [258, 110], [210, 108], [92, 60], [120, 176], [310, 180]], day = [[70, 150], [150, 60], [180, 190], [300, 40]], f = z.when;

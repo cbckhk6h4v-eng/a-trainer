@@ -11,9 +11,10 @@
 <link rel="stylesheet" href="style.css">
 </head><body>
 <div id="bg" aria-hidden="true"></div>
-<claude-header id="top"><b class="brand">Highly Likely</b></claude-header>
+<claude-header id="top" role="banner"><b class="brand">Highly Likely</b><button id="tourbtn" data-a="tour">Tour</button></claude-header>
 <nav id="nav" aria-label="Main"></nav>
 <main id="main" tabindex="-1"><p class="pad">Loading your training…</p></main>
+<div id="tour" hidden></div>
 <div id="live" class="sr" aria-live="polite"></div>
 <script>window.PHONE_APP = true;</script>
 <script src="content.js"></script>
@@ -23,6 +24,7 @@
 <script src="methods.js"></script>
 <script src="serial.js"></script>
 <script src="fun.js"></script>
+<script src="papers.js"></script>
 <script src="sources.js"></script>
 <script src="app.js"></script>
 </body></html>

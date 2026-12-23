@@ -12,13 +12,17 @@ Keep every file in the top folder of the repository. Then open Settings, choose 
 
 No practitioner has reviewed the content yet. An experienced analyst can open the site address with `#review` at the end, mark each item and send back their notes.
 
+## Mark a trainee's paper
+
+A trainee's link opens their paper beside the rubric. The paper and the marks travel inside the links, so nothing is stored on a server. Anyone who has a link can read what it holds.
+
 ## Use it on more than one device
 
 There is no account or server, so each device keeps its own progress. In the app, open Program, then "Phone, backup and other devices", to send a copy across.
 
 ## Change the content
 
-Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, and more writing drills in `drills.js`. Techniques are in `methods.js`. Sources, and the record of what each item rests on, are in `sources.js`. After any change, edit the version text on line 2 of `sw.js` so that installed copies update.
+Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, and more writing drills in `drills.js`. Techniques are in `methods.js`. Longer papers, the skill areas and the trial questions are in `papers.js`. The `remind` folder holds the calendar files for the daily reminder. Sources, and the record of what each item rests on, are in `sources.js`. After any change, edit the version text on line 2 of `sw.js` so that installed copies update.
 
 The Cabin font is used under the SIL Open Font License (`font-license.txt`).
 

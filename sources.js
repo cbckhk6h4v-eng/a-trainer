@@ -53,6 +53,7 @@ function basisOf(type, id) {
   const k = id.slice(2), src = RULED[id];
   if (type === "q") { const s = QUIZ[k][5] || BASIS[k]; return s ? ["src", s] : [WORKED.includes(+k) ? "made" : "own"]; }
   if (type === "w") return OWN_WORDS.includes(k) ? ["own"] : ["src", "dict"];
+  if (type === "p") return ["own"];
   if (type === "s") return [k % 5 === 4 ? "made" : "own"];
   if (type === "m") return ["src", "quick"];
   if (type === "d") return DRILLS.find(d => d.id === k).needs.includes("prob") ? ["own"] : ["made", src];
