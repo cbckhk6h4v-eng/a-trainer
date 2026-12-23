@@ -137,13 +137,25 @@ const gameToday = () => GAMES[dayNo() % GAMES.length];
 
 /* ---------- navigation ---------- */
 const TABS = [["today", "Today", "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4"], ["program", "Program", "M4 19c4 0 3-7 8-7s3-7 8-7M4 19h.01M20 5h.01"], ["games", "Games", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 1v4M12 19v4M1 12h4M19 12h4"], ["labs", "Labs", "M9 3h6M10 3v6L4.5 19a1.5 1.5 0 0 0 1.3 2h12.4a1.5 1.5 0 0 0 1.3-2L14 9V3M7.5 15h9"], ["words", "Words", "M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6M9 13h4"], ["write", "Write", "M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"]];
+const PICS = [["Today", "Britain, Ireland and their neighbours at night"], ["Program", "sandbanks in the outer Thames Estuary"], ["Games", "fields in the Fens, eastern England"], ["Labs", "the port of Rotterdam and the Dutch delta"], ["Words", "tidal channels in the Wash"], ["Write", "a glacier lake in Iceland"]];
 let tab = "today", sub = null, act = null, tick = 0, filter = -1, find = "", ui = {};
 const go = (t, s = null) => { tab = t; sub = s; act = null; clearInterval(tick); if (location.hash.slice(1) !== t) location.hash = t; render(); };
 addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h === "review") return go("program", "review"); if (TABS.some(t => t[0] === h) && h !== tab) { tab = h; sub = null; act = null; clearInterval(tick); render(); } });
+// Puts each page's title on the section's picture and everything else on a plain sheet, so long text never sits on an image.
+function dress() {
+  $("bg").className = `b-${tab}`;
+  const sheet = document.createElement("div"), first = main.firstElementChild; sheet.className = "sheet";
+  if (first.classList.contains("hero")) { sheet.append(...[...main.children].slice(1)); main.append(sheet); return; }
+  const mast = document.createElement("div"), pad = [...first.children], h = pad.findIndex(e => e.tagName === "H1"), after = pad[h + 1];
+  const n = act ? +pad[0].classList.contains("top") : h + 1 + (after?.tagName === "P" && !after.className ? 1 : 0);
+  mast.className = first.className + " mast"; if (first.classList.contains("narrow")) sheet.classList.add("narrow");
+  mast.append(...pad.slice(0, n)); sheet.append(first); main.append(mast, sheet);
+}
 function render(still) {
   document.body.classList.toggle("act", !!act);
   $("nav").innerHTML = TABS.map(t => `<button data-a="tab" data-v="${t[0]}" ${t[0] === tab ? 'aria-current="page"' : ""}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${t[2]}"/></svg>${t[1]}</button>`).join("");
   main.innerHTML = act ? `<div class="pad narrow">${PLAY[act.k](act)}</div>` : VIEW[tab]();
+  dress();
   document.querySelectorAll("[data-ai]").forEach(b => b.hidden = !sample);
   drawTool();
   if (!still) { scrollTo(0, 0); main.focus({ preventScroll: true }); }
@@ -193,19 +205,8 @@ function tapAt(x, y) {
 
 /* ---------- the route map ---------- */
 const PT = [[38, 262], [92, 232], [66, 178], [128, 150], [186, 188], [214, 246], [282, 262], [342, 222], [306, 166], [246, 122], [300, 78], [356, 40]];
-const contours = (() => {
-  const H = [[60, 60, 95, 55], [345, 60, 120, 60], [250, 235, 90, 62], [120, 235, 45, 48], [180, 110, 40, 40]];
-  const f = (x, y) => H.reduce((s, h) => s + h[2] * Math.exp(-((x - h[0]) ** 2 + 1.35 * (y - h[1]) ** 2) / (2 * h[3] ** 2)), 0) + 5 * Math.sin(x / 23) * Math.cos(y / 19);
-  const g = 6, out = ["", ""];
-  for (let l = 12, k = 0; l < 130; l += 9, k++) for (let x = -204; x < 600; x += g) for (let y = 0; y < 300; y += g) {
-    const c = [[x, y], [x + g, y], [x + g, y + g], [x, y + g]], v = c.map(p => f(...p) - l), pts = [];
-    for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; if (v[i] * v[j] < 0) { const r = v[i] / (v[i] - v[j]); pts.push((c[i][0] + r * (c[j][0] - c[i][0])).toFixed(1) + " " + (c[i][1] + r * (c[j][1] - c[i][1])).toFixed(1)); } }
-    for (let i = 0; i + 1 < pts.length; i += 2) out[k % 4 ? 0 : 1] += `M${pts[i]}L${pts[i + 1]}`;
-  }
-  return out;
-})();
 const curve = p => p.reduce((s, q, i) => { if (!i) return `M${q}`; const a = p[i - 1], z = p[i - 2] || a, n = p[i + 1] || q; return s + `C${a[0] + (q[0] - z[0]) / 6},${a[1] + (q[1] - z[1]) / 6} ${q[0] - (n[0] - a[0]) / 6},${q[1] - (n[1] - a[1]) / 6} ${q}`; }, "");
-const map = () => { const w = week(); return `<svg class="map" viewBox="0 0 400 300" role="group" aria-label="Route map of the 12 weeks"><path class="lake" d="M150 268c10-26 34-20 38-4s-6 44-26 44-20-16-12-40zM398 120c-24-4-40 6-34 18s24 14 42 8 18-22-8-26z"/><path class="c" d="${contours[0]}"/><path class="c c5" d="${contours[1]}"/><path class="way" d="${curve(PT)}"/><path class="way did" d="${curve(PT.slice(0, w))}"/>${PT.map((p, i) => { const g = WEEKS[i].gate; return `<g class="n ${i + 1 < w ? "past" : i + 1 === w ? "now" : ""}" data-a="week" data-v="${i + 1}" tabindex="0" role="button" aria-label="Week ${i + 1}: ${esc(WEEKS[i].t)}"><circle cx="${p[0]}" cy="${p[1]}" r="23" fill="transparent"/>${i + 1 === w ? `<circle class="ring" cx="${p[0]}" cy="${p[1]}" r="20"/>` : ""}${g ? `<path class="s" stroke-linejoin="round" d="M${p[0]} ${p[1] - 18}l17 29h-34z"/>` : `<circle class="s" cx="${p[0]}" cy="${p[1]}" r="13"/>`}<text x="${p[0]}" y="${p[1] + 4.5}">${i + 1}</text>${g ? `<text class="lab" x="${p[0]}" y="${p[1] + 27}">${g}</text>` : ""}</g>`; }).join("")}</svg>`; };
+const map = () => { const w = week(); return `<svg class="map" viewBox="0 0 400 300" role="group" aria-label="Route map of the 12 weeks"><path class="way" d="${curve(PT)}"/><path class="way did" d="${curve(PT.slice(0, w))}"/>${PT.map((p, i) => { const g = WEEKS[i].gate; return `<g class="n ${i + 1 < w ? "past" : i + 1 === w ? "now" : ""}" data-a="week" data-v="${i + 1}" tabindex="0" role="button" aria-label="Week ${i + 1}: ${esc(WEEKS[i].t)}"><circle cx="${p[0]}" cy="${p[1]}" r="23" fill="transparent"/>${i + 1 === w ? `<circle class="ring" cx="${p[0]}" cy="${p[1]}" r="20"/>` : ""}${g ? `<path class="s" stroke-linejoin="round" d="M${p[0]} ${p[1] - 18}l17 29h-34z"/>` : `<circle class="s" cx="${p[0]}" cy="${p[1]}" r="13"/>`}<text x="${p[0]}" y="${p[1] + 4.5}">${i + 1}</text>${g ? `<text class="lab" x="${p[0]}" y="${p[1] + 27}">${g}</text>` : ""}</g>`; }).join("")}</svg>`; };
 
 /* ---------- main screens ---------- */
 const VIEW = {
@@ -230,6 +231,7 @@ const VIEW = {
     return `<div class="pad"><h1>The 12-week program</h1><p>Tap a week for its lesson, study links, work and test. Weeks 13 to 26 are live work, with every product reviewed before release.</p><div class="cols">${PHASES.map((p, i) => `<section><h2>${p}</h2><ul class="rows">${WEEKS.map((w, j) => w.p === i ? row("week", j + 1, `${j + 1}. ${w.t}`, w.gate ? `Ends with ${w.gate}` : plural(w.work.length, "piece") + " of work", wdone(j + 1) ? "Done" : j + 1 === week() ? "Current" : `${w.work.filter((_, k) => S.done[`w${j + 1}-${k}`]?.v).length} of ${w.work.length}`, wdone(j + 1)) : "").join("")}</ul></section>`).join("")}</div>
     <h2>Alongside the weeks</h2><ul class="rows">${row("forecasts", "", "Forecast log", "Record probabilities and score them", "Open")}${row("rules", "", "Ground rules", "Legal, ethical and security", "Open")}${row("methods", "", "Technique picker", "Answer two questions to find a quick method that fits", "Open")}${row("sector", "", "Your sector", `${sectorOf().n}. Products, rules and links for police, military or corporate work`, "Open")}${row("mentor", "", "Progress report", "Gates, scores and weak areas, ready to share with your mentor", "Open")}${row("phone", "", "Phone, backup and other devices", "Home Screen steps, and how to carry your progress across", "Open")}${row("review", "", "Expert review", "For an experienced analyst checking this content", `${Object.values(S.rev).filter(r => r.ok != null).length} of ${revItems().length}`)}</ul>
     ${PHONE ? "" : `<p><a href="#" target="_blank" rel="noopener">Read the full written program</a></p>`}
+    <details><summary>About the pictures</summary><p>Every background is real satellite data, recoloured for this app. None of them shows a place from the exercises.</p><ul>${PICS.map(x => `<li><b>${x[0]}:</b> ${x[1]}</li>`).join("")}</ul><p class="soft">Today: night lights from the World Bank’s <a href="https://registry.opendata.aws/wb-light-every-night/" target="_blank" rel="noopener">Light Every Night</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, October 2023. The others: contains modified Copernicus Sentinel data 2023 and 2025, from the <a href="https://registry.opendata.aws/sentinel-2-l2a-cogs/" target="_blank" rel="noopener">Sentinel-2 open archive</a>.</p></details>
     <h2>Your progress</h2><p class="soft" id="sync">${saveState}.</p>${ui.reset ? `<div class="note w"><p>This clears your scores, words, forecasts, drafts and any review notes for good.</p><div class="acts"><button data-a="resetYes">Clear everything</button><button class="go" data-a="resetNo">Keep my progress</button></div></div>` : `<button data-a="reset">Clear my progress</button>`}</div>`;
   },
   games() {
@@ -597,3 +599,5 @@ if (PHONE) { navigator.storage?.persist?.().catch(() => {}); if ("serviceWorker"
 hot?.ready ? hot.ready(start) : start(hot?.data);
 connect();
 }
+// Fetch the other sections' pictures once the first screen is up, so changing tab does not flash.
+addEventListener("load", () => setTimeout(() => ["today", "program", "games", "labs", "words", "write"].forEach(t => { new Image().src = `bg-${t}.webp`; }), 1500));

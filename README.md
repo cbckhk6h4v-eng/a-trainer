@@ -21,3 +21,8 @@ There is no account or server, so each device keeps its own progress. In the app
 Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, and more writing drills in `drills.js`. Techniques are in `methods.js`. Sources, and the record of what each item rests on, are in `sources.js`. After any change, edit the version text on line 2 of `sw.js` so that installed copies update.
 
 The Cabin font is used under the SIL Open Font License (`font-license.txt`).
+
+Pictures, all cropped and recoloured for this app:
+
+- `bg-today.webp`: World Bank [Light Every Night](https://registry.opendata.aws/wb-light-every-night/), monthly composite for October 2023, licence [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+- The other `bg-` files: contains modified Copernicus Sentinel data 2023 and 2025, from the [Sentinel-2 open archive](https://registry.opendata.aws/sentinel-2-l2a-cogs/).
