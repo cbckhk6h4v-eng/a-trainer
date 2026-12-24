@@ -22,7 +22,13 @@ There is no account or server, so each device keeps its own progress. In the app
 
 ## Change the content
 
-Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, police lessons in `police.js`, security and cyber lessons in `cyber.js`, and more writing drills in `drills.js`. Techniques are in `methods.js`. Longer papers, the skill areas and the trial questions are in `papers.js`. The `remind` folder holds the calendar files for the daily reminder. Sources, and the record of what each item rests on, are in `sources.js`. After any change, edit the version text on line 2 of `sw.js` so that installed copies update.
+Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, police lessons in `police.js`, security and cyber lessons in `cyber.js`, and more writing drills in `drills.js`. Techniques are in `methods.js`. Longer papers, the skill areas and the trial questions are in `papers.js`. The `remind` folder holds the calendar files for the daily reminder. Sources, and the record of what each item rests on, are in `sources.js`. After any change, edit the version text on line 2 of `sw.js` so that installed copies update, then run `python3 .github/check.py --list` so that the safety check knows the new files.
+
+## Security
+
+The app sends nothing anywhere and loads nothing from other sites. [How it is protected, and how to report a problem](.github/SECURITY.md).
+
+## Fonts and pictures
 
 The Cabin font is used under the SIL Open Font License (`font-license.txt`).
 

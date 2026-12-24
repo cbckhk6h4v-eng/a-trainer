@@ -14,11 +14,13 @@ const KEY = "analyst-trainer-1", NAMES = ["set", "words", "q", "days", "games", 
 const S = Object.fromEntries(NAMES.map(n => [n, {}]));
 let store = null, serverRead = false, saveState = "Saved in this browser", timer = 0;
 const dirty = new Set(), busy = new Set();
-try { const l = JSON.parse(localStorage.getItem(KEY)); if (l) NAMES.forEach(n => Object.assign(S[n], l[n])); } catch {}
+// Entry names from outside: short and plain, and never a name that JavaScript itself uses, such as __proto__.
+const safeKey = k => /^[\w-]{1,40}$/.test(k) && !(k in Object.prototype), index = (k, n) => /^(0|[1-9]\d*)$/.test(k) && +k < n;
 const epoch = () => S.set.epoch?.v || 0;
 function merge(n, other) {
   let changed = false;
   for (const [k, b] of Object.entries(other || {})) {
+    if (!safeKey(k) || !b || typeof b !== "object") continue;
     const a = S[n][k];
     if (n === "set" && (k === "rank" || k === "badges")) { // never lost when two devices meet, except by clearing progress
       const cut = Math.max(epoch(), other.epoch?.v || 0), l = [a, b].filter(x => x && (x.t || 0) >= cut); if (!l.length) continue;
@@ -47,36 +49,42 @@ async function flush() {
   if (dirty.size) { clearTimeout(timer); timer = setTimeout(flush, 8000); }
 }
 /* ---------- phone version and backup ---------- */
-const PHONE = !!window.PHONE_APP, installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const PHONE = "phone" in document.documentElement.dataset, installed = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
 if (PHONE) saveState = "Saved on this device only";
 let prompt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); prompt = e; if (tab === "program" && sub === "phone" && !act) render(true); });
 addEventListener("appinstalled", () => { prompt = null; say("App installed"); });
 const backup = () => JSON.stringify({ app: KEY, S: Object.fromEntries(NAMES.map(n => [n, S[n]])) });
 // A pasted backup is untrusted: keep only known fields, each forced to its type.
-const N = v => Number.isFinite(+v) ? +v : 0, T = v => String(v ?? "").slice(0, 4000), dated = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v : day();
+const N = v => Number.isFinite(+v) ? +v : 0, T = v => String(v ?? "").slice(0, 12000), dated = v => /^\d{4}-\d\d-\d\d$/.test(v) ? v : day();
 const LT = v => String(v ?? "").slice(0, 12000), paper = id => PAPERS.find(p => p.id === id), rowMarks = (p, m) => Object.fromEntries(p.rows.filter(r => N(m?.[r]) >= 1 && N(m[r]) <= 3).map(r => [r, Math.round(N(m[r]))])), cleanMarks = (p, k) => ({ m: rowMarks(p, k.m), c: T(k.c), x: T(k.x), b: String(k.b ?? "").slice(0, 40), h: String(k.h ?? "").slice(0, 12), d: dated(k.d) });
 const FB = f => ({ strength: T(f.strength), fixes: (Array.isArray(f.fixes) ? f.fixes : []).slice(0, 5).map(x => ({ quote: T(x?.quote), fix: T(x?.fix), why: T(x?.why) })), words: (Array.isArray(f.words) ? f.words : []).slice(0, 5).map(x => ({ from: T(x?.from), to: T(x?.to), why: T(x?.why) })), writing: N(f.writing), judgement: f.judgement ? N(f.judgement) : null });
 // Extra facts kept with each day for the debrief: words right and asked, best game gain, missed questions put right, program week, and answers in each skill area.
 const DAYX = ["ws", "wn", "gi", "gw", "gp", "fix", "wk", "deb", ...[0, 1, 2, 3, 4, 5].flatMap(i => ["n" + i, "r" + i])];
 const CLEAN = {
-  set: (k, v) => k === "week" ? { v: Math.min(12, Math.max(1, Math.round(N(v.v)))) } : k === "track" ? TRACKS.some(t => t.id === v.v) && { v: v.v } : (k === "reflect" || k === "reviewer") ? { v: T(v.v) } : k === "rank" ? { v: Math.min(RANKS.length - 1, Math.max(0, Math.round(N(v.v)))) } : k === "cert" ? { v: Math.min(RANKS.length - 1, Math.max(0, Math.round(N(v.v)))) } : k === "tour" || k === "start" ? { v: 1 } : k === "place" ? /^[0-2]{6}$/.test(v.v) && { v: v.v } : k === "remind" ? /^([01]\d|2[0-3])[03]0[dw]$/.test(v.v) && { v: v.v } : k === "text" ? ["m", "l", "x"].includes(v.v) && { v: v.v } : TRIAL.some(q => "tf-" + q[0] === k) ? { v: T(v.v) } : k === "badges" && { v: BADGES.map(b => b[0]).filter(b => T(v.v).split(",").includes(b)).join(",") },
-  rev: (k, v) => ({ ...(v.ok === 0 || v.ok === 1 ? { ok: v.ok } : {}), ...(v.n ? { n: T(v.n) } : {}) }),
-  words: (k, v) => word(k) && { b: Math.min(5, Math.max(0, Math.round(N(v.b)))), d: dated(v.d), ...(v.s ? { s: T(v.s) } : {}) },
-  q: (k, v) => QUIZ[k] && { ok: N(v.ok), n: N(v.n) },
-  days: (k, v) => /^\d{4}-\d\d-\d\d$/.test(k) && Object.fromEntries(["quiz", "words", "game", "write", "lab", "case", "call", "duel", ...DAYX].filter(x => v[x]).map(x => [x, N(v[x])])),
+  set: (k, v) => k === "week" ? { v: Math.min(12, Math.max(1, Math.round(N(v.v)))) } : k === "track" ? TRACKS.some(t => t.id === v.v) && { v: v.v } : (k === "reflect" || k === "reviewer") ? { v: T(v.v) } : k === "rank" ? { v: Math.min(RANKS.length - 1, Math.max(0, Math.round(N(v.v)))) } : k === "cert" ? { v: Math.min(RANKS.length - 1, Math.max(0, Math.round(N(v.v)))) } : k === "tour" || k === "start" ? { v: v.v ? 1 : 0 } : k === "place" ? /^[0-2]{6}$/.test(v.v) && { v: v.v } : k === "remind" ? /^([01]\d|2[0-3])[03]0[dw]$/.test(v.v) && { v: v.v } : k === "text" ? ["m", "l", "x"].includes(v.v) && { v: v.v } : TRIAL.some(q => "tf-" + q[0] === k) ? { v: T(v.v) } : k === "badges" && { v: BADGES.map(b => b[0]).filter(b => T(v.v).split(",").includes(b)).join(",") },
+  rev: (k, v) => /^[a-z]-/.test(k) && ({ ...(v.ok === 0 || v.ok === 1 ? { ok: v.ok } : {}), ...(v.n ? { n: T(v.n) } : {}) }),
+  words: (k, v) => word(k) && { ...(v.b == null && v.d == null ? {} : { b: Math.min(5, Math.max(0, Math.round(N(v.b)))), d: dated(v.d) }), ...(v.s ? { s: T(v.s) } : {}) },
+  q: (k, v) => index(k, QUIZ.length) && { ok: N(v.ok), n: N(v.n) },
+  days: (k, v) => /^\d{4}-\d\d-\d\d$/.test(k) && Object.fromEntries(["quiz", "words", "game", "write", "lab", "case", "call", "duel", ...DAYX].filter(x => v[x] != null).map(x => [x, N(v[x])])),
   games: (k, v) => GAMES.some(g => g[0] === k) && { best: N(v.best), n: N(v.n), last: N(v.last), ...(v.p == null ? {} : { p: Math.min(100, Math.max(0, N(v.p))) }) },
-  done: (k, v) => ({ v: N(v.v) }),
+  done: (k, v) => /^((lab|pol|sec)-|test\d|[wg]\d+-\d)/.test(k) && { v: N(v.v) },
   fc: (k, v) => ({ q: T(v.q), p: Math.min(99, Math.max(1, N(v.p))), c: dated(v.c), ...(v.r === 0 || v.r === 1 ? { r: v.r } : {}), ...(v.del ? { del: true } : {}), ...(v.g ? { g: 1 } : {}) }),
-  story: (k, v) => +k >= 0 && +k < SERIAL.length && { d: dated(v.d), ...(+k % 5 === 4 ? { p: Math.min(99, Math.max(1, N(v.p))) } : { a: Math.min(2, Math.max(0, Math.round(N(v.a)))) }) },
+  story: (k, v) => index(k, SERIAL.length) && { d: dated(v.d), ...(+k % 5 === 4 ? { p: Math.min(99, Math.max(1, N(v.p))) } : { a: Math.min(2, Math.max(0, Math.round(N(v.a)))) }) },
   duel: (k, v) => /^[0-9a-z]{16}$/.test(k) && { m: N(v.m) & 255 },
   papers: (k, v) => { const p = paper(k); return p && { s: Object.fromEntries(p.s.filter(x => v.s?.[x[0]]).map(x => [x[0], LT(v.s[x[0]])])), ...(v.plan ? { plan: LT(v.plan) } : {}), ...(v.day ? { day: dated(v.day) } : {}), ...(v.m ? { m: rowMarks(p, v.m) } : {}), ...(v.mk ? { mk: cleanMarks(p, v.mk) } : {}), ...(v.first ? { first: N(v.first) } : {}) }; },
   drafts: (k, v) => DRILLS.some(d => d.id === k) && { text: T(v.text), ...(v.day ? { day: dated(v.day) } : {}), ...(v.m && typeof v.m === "object" ? { m: Object.fromEntries(Object.keys(SELF).filter(r => N(v.m[r]) >= 1 && N(v.m[r]) <= 3).map(r => [r, Math.round(N(v.m[r]))])) } : {}), ...(v.fb && typeof v.fb === "object" ? { fb: FB(v.fb) } : {}) }
 };
+const clean = (g, k, v) => safeKey(k) && v && typeof v === "object" && CLEAN[g](k, v);
+// This browser's own copy goes through the same checks, so damaged or altered data cannot stop the app from opening. A cleared setting ("") and the time of the last clear are kept too.
+function loadSaved() {
+  let l = null; try { l = JSON.parse(localStorage.getItem(KEY)); } catch {}
+  if (l) NAMES.forEach(g => Object.entries(l[g] || {}).forEach(([k, v]) => { if (S[g][k]) return; const blank = g === "set" && safeKey(k) && v && (k === "epoch" ? { v: Math.min(N(v.v), Date.now()) } : v.v === "" && { v: "" }), c = blank || clean(g, k, v); if (c) S[g][k] = { ...c, t: Math.min(N(v.t), Date.now()) }; }));
+}
 function restore(text) {
   const o = JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)); if (o.app !== KEY || !o.S) throw 0;
   let n = 0;
-  NAMES.forEach(g => { const out = {}; Object.entries(o.S[g] || {}).slice(0, 5000).forEach(([k, v]) => { if (!/^[\w-]{1,40}$/.test(k) || !v || typeof v !== "object") return; const c = CLEAN[g](k, v); if (c) { out[k] = { ...c, t: Math.max(Math.min(N(v.t), Date.now()), epoch() + 1) }; n++; } }); if (merge(g, out)) dirty.add(g); });
+  NAMES.forEach(g => { const out = {}; Object.entries(o.S[g] || {}).slice(0, 5000).forEach(([k, v]) => { const c = clean(g, k, v); if (c) { out[k] = { ...c, t: Math.max(Math.min(N(v.t), Date.now()), epoch() + 1) }; n++; } }); if (merge(g, out)) dirty.add(g); });
   keep(); return n;
 }
 function phonePage() {
@@ -318,12 +326,13 @@ const VIEW = {
     if (sub === "mark") return markPage();
     if (sub === "trial") return trialPage();
     if (sub?.startsWith("review")) return reviewPage(sub.slice(7));
-    if (sub) return weekPage(+sub);
+    if (sub) return weekPage(WEEKS[sub - 1] ? +sub : 1);
     return `<div class="pad"><h1>The 12-week programme</h1><p>Tap a week for its lesson, study links, work and test. Weeks 13 to 26 are live work, with every product reviewed before release.</p><div id="weeks">${PHASES.map((p, i) => fold("phase" + i, `${p}, weeks ${WEEKS.findIndex(w => w.p === i) + 1} to ${WEEKS.findLastIndex(w => w.p === i) + 1}`, `<ul class="rows">${WEEKS.map((w, j) => w.p === i ? row("week", j + 1, `${j + 1}. ${w.t}`, w.gate ? `Ends with ${w.gate}` : plural(w.work.length, "piece") + " of work", wdone(j + 1) ? "Done" : j + 1 === week() ? "Current" : `${w.work.filter((_, k) => S.done[`w${j + 1}-${k}`]?.v).length} of ${w.work.length}`, wdone(j + 1)) : "").join("")}</ul>`, WEEKS[week() - 1].p === i)).join("")}</div>
     <div class="cols"><section><h2>Practice and records</h2><ul class="rows">${row("skills", "", "Strengths and weak areas", S.set.place?.v ? "Where to put your effort" : "Includes a short placement test", "Open")}${row("forecasts", "", "Forecast log", "Record probabilities and score them", "Open")}${row("methods", "", "Technique picker", "Answer two questions to find a quick method that fits", "Open")}${row("rank", "", "Rank and badges", "What you have shown so far, and what comes next", RANKS[rankNow()].n)}${row("mentor", "", "Progress report", "Gates, scores and weak areas, ready to share with your mentor", "Open")}${row("rules", "", "Ground rules", "Legal, ethical and security", "Open")}</ul></section>
     <section><h2>Make it yours</h2><ul class="rows">${row("sector", "", "Your sector", "Products, rules and links for police, military or corporate work", sectorOf().n)}${row("remind", "", "Daily reminder", "Add one to your phone’s calendar", S.set.remind ? `${S.set.remind.v.slice(0, 2)}:${S.set.remind.v.slice(2, 4)}` : "Set")}${row("text", "", "Text size", "Make everything larger", { m: "Normal", l: "Larger", x: "Largest" }[S.set.text?.v || "m"])}${row("phone", "", "Phone, backup and other devices", "Home Screen steps, and how to carry your progress across", "Open")}${row("tour", "", "Tour of the app", "One minute, showing where everything is", "Start")}</ul></section></div>
     ${fold("mentors", "For mentors, reviewers and trials", `<ul class="rows">${row("mark", "", "Mark a trainee’s paper", "For a mentor who has been sent a link or a file", "Open")}${row("trial", "", "Trial feedback", "For someone trying the app out", "Open")}${row("review", "", "Expert review", "For an experienced analyst checking this content", `${Object.values(S.rev).filter(r => r.ok != null).length} of ${revItems().length}`)}</ul>`)}
     ${PHONE ? "" : `<p><a href="#" target="_blank" rel="noopener">Read the full written programme</a></p>`}
+    <details><summary>Privacy and security</summary><ul><li>The app has no adverts and no tracking, and it loads nothing from other websites. Outside links open only when you tap them.</li><li>${PHONE ? "Your progress stays in this browser. It is not encrypted, so anyone who can unlock this device can read it." : "Your progress is saved in this browser and in your Claude account. A draft goes to Claude for feedback only when you ask for it."}</li><li>A paper, marks or challenge link carries its contents inside it. Anyone with the link can read them, and a link does not prove who sent it.</li><li>Codes, links and files are checked before they are used, and cannot run anything on your device.</li><li>Never put real names, live cases or classified information in the app.</li></ul></details>
     <details><summary>About the pictures</summary><p>Every background is real satellite data, recoloured for this app. None of them shows a place from the exercises.</p><ul>${PICS.map(x => `<li><b>${x[0]}:</b> ${x[1]}</li>`).join("")}</ul><p class="soft">Today: night lights from the World Bank’s <a href="https://registry.opendata.aws/wb-light-every-night/" target="_blank" rel="noopener">Light Every Night</a>, licence <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, October 2023. The others: contains modified Copernicus Sentinel data 2023 and 2025, from the <a href="https://registry.opendata.aws/sentinel-2-l2a-cogs/" target="_blank" rel="noopener">Sentinel-2 open archive</a>.</p></details>
     <h2>Your progress</h2><p class="soft" id="sync">${saveState}.</p>${ui.reset ? `<div class="note w"><p>This clears your scores, words, forecasts, drafts, papers, rank, badges, the Lantern case and any review notes for good.</p><div class="acts"><button data-a="resetYes">Clear everything</button><button class="go" data-a="resetNo">Keep my progress</button></div></div>` : `<button data-a="reset">Clear my progress</button>`}</div>`;
   },
@@ -802,10 +811,11 @@ const paperMsg = async p => `Please mark my Highly Likely paper, “${p.t}” ($
 const paperFile = async p => `HIGHLY LIKELY: ${p.t}\n${p.n}, ${count(paperText(p))} of ${p.max} words${ui.duelName?.trim() ? `, by ${ui.duelName.trim()}` : ""}\n\nReader: ${p.who}\nQuestion: ${p.ask}\n\n${p.s.map(x => `${x[1].toUpperCase()}\n${S.papers[p.id]?.s?.[x[0]] || "(empty)"}`).join("\n\n")}\n\nREPORTS\n${p.r.map((r, i) => `[${i + 1}] ${r[0]}. ${r[1]}`).join("\n")}\n\nTO MARK IT\nOpen ${SITE}#mark and choose this file, or open this link:\n${SITE}#mark=${await paperCode(p)}\n`;
 const marksMsg = async p => { const k = ui.mark, o = { i: p.id, m: k.m, c: k.c, x: k.x, b: k.b, h: k.h, d: day() }; return `Your marks for “${p.t}”: ${avgOf(k.m).toFixed(1)} out of 3 on average. In Highly Likely, open the paper under Write and paste this whole message at the bottom. ${SITE}#marks=${await seal("HM", o)}`; };
 const saveMark = () => { try { ui.mark ? localStorage.setItem(KEY + "-mark", JSON.stringify(ui.mark)) : localStorage.removeItem(KEY + "-mark"); } catch {} };
+const savedMark = () => { let o = null; try { o = JSON.parse(localStorage.getItem(KEY + "-mark")); } catch {} const p = paper(o?.i); return p ? { i: p.id, n: String(o.n ?? "").slice(0, 40), s: Object.fromEntries(p.s.map(x => [x[0], LT(o.s?.[x[0]])])), ...cleanMarks(p, o) } : null; };
 async function loadPaper(t) {
   const o = await open1("HP", t), p = o && paper(o.i); if (!p) return false;
   const s = Object.fromEntries(p.s.map(x => [x[0], LT(o.s?.[x[0]])])), h = hash(p.s.map(x => s[x[0]]).filter(t => t.trim()).join("\n\n"));
-  let old = null; try { old = JSON.parse(localStorage.getItem(KEY + "-mark")); } catch {}
+  const old = savedMark();
   ui.mark = old?.i === p.id && old.h === h ? { ...old, s } : { i: p.id, n: String(o.n ?? "").slice(0, 40), s, m: {}, c: "", x: "", b: old?.b || "", h }; ui.mclose = 0; saveMark(); return true;
 }
 async function loadMarks(t) {
@@ -820,7 +830,7 @@ function takeMark(h) {
   (m[1] === "mark" ? loadPaper(t) : loadMarks(t)).then(r => { if (m[1] === "marks" && r) return go("write", "paper:" + r); ui.markErr = !r; go("program", "mark"); }); return true;
 }
 function markPage() {
-  if (!ui.mark) try { const o = JSON.parse(localStorage.getItem(KEY + "-mark")); if (paper(o?.i) && o.s && o.m) ui.mark = o; } catch {}
+  ui.mark ||= savedMark();
   const k = ui.mark, p = k && paper(k.i);
   if (!p || ui.markErr) return `<div class="pad narrow">${back("Back to the programme")}<h1>Mark a trainee’s paper</h1><p>Open the link that your trainee sent you. If it did not work, paste their whole message here, or choose the file.</p>${ui.markErr ? `<p class="note w">That link did not work. It may have been cut short. Ask for the file instead, or copy the whole message again.</p>` : ""}<label for="min">Paste the message</label><textarea id="min" style="min-height:90px" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea><div class="acts"><button class="go" data-a="mopen">Open the paper</button></div><label for="minf">Or choose a file</label><input type="file" id="minf" accept=".txt,text/plain"><p id="mmsg2" role="status"></p></div>`;
   const text = p.s.map(x => k.s[x[0]]).join(" ");
@@ -1089,6 +1099,8 @@ document.addEventListener("keydown", e => { if (e.target.id !== "cv") return; co
 addEventListener("pagehide", flush);
 
 /* ---------- start ---------- */
+if (PHONE && window.top !== window) { document.body.textContent = "Highly Likely does not run inside another website. Open it at its own address."; throw new Error("framed"); }
+loadSaved();
 const start = d => { const h = location.hash.slice(1); if (d?.tab) ({ tab, sub, act, ui } = { sub: null, act: null, ui: {}, ...d }); else if (takePlay(h)); else if (takeMark(h)); else if (h === "review") { tab = "program"; sub = h; } else if (TABS.some(t => t[0] === h)) tab = h; if (!act) ui.won = award() || ui.won; render(true); clock(); };
 const hot = window.claude?.hot;
 hot?.snapshot?.(() => ({ tab, sub, act, ui }));
