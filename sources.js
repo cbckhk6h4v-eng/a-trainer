@@ -38,6 +38,18 @@ Object.assign(SRC, {
 [11, "In a planning war game, who usually plays the enemy?", ["A red cell run by intelligence staff", "The commander of the whole operation", "The newest member of the planning team", "Nobody, as the enemy’s moves are fixed"], "The UK text in AJP-5 says that the red cell is usually run by the intelligence branch and acts as the enemy.", "military", "ajp5"]
 ].forEach(q => QUIZ.push(q));
 
+// Facts that date: [group, name, what the app says, last checked, check again by, source key or address].
+// The first value decides where the "last checked" line shows: rules, police, cyber, or "" for this list only.
+const DATED = [
+["police", "College of Policing guide to analysis", "The app teaches the October 2025 edition, which is under review.", "2026-12-26", "2027-03-31", "copAnalysis"],
+["rules", "Criminal investigation code of practice", "The code in force is from 31 December 2020. The Government is consulting on a new one until 2 February 2027.", "2026-12-26", "2027-03-01", "cpia"],
+["cyber", "Cyber update deadlines", "The National Cyber Security Centre advises 5, 7 and 14 days.", "2026-12-23", "2027-06-30", "ncscFix"],
+["cyber", "ATT&CK", "The library has had 15 tactics since April 2026.", "2026-12-23", "2027-05-31", "https://attack.mitre.org/resources/"],
+["", "Strike notice", "UK law has asked for 10 days’ notice since 18 February 2026. The stories about strikes use 10 days.", "2026-12-26", "2027-12-31", "https://www.acas.org.uk/"],
+["", "UK probability yardstick", "Seven terms, from remote chance to almost certain.", "2026-12-23", "2027-12-31", "unc"],
+["", "3x5x2 grading", "Three source grades, five information grades and two handling codes.", "2026-12-23", "2027-12-31", "copReport"]
+];
+
 // Quiz questions by position. The newer ones carry their own source.
 const BASIS = { 0: "jdp", 1: "phia", 2: "icoPublic", 3: "berk", 5: "gsc", 6: "distress", 7: "phia", 8: "std", 9: "primer", 11: "unodc", 12: "phia", 14: "cop", 15: "cop", 16: "cop", 17: "cop", 18: "cop", 19: "unodc", 20: "phia", 21: "circ", 22: "berk", 23: "berk", 24: "bcat", 26: "essex", 27: "essex", 28: "nasaRs", 29: "nasaRs", 30: "essex", 31: "sun", 36: "jdp", 37: "std", 38: "circ", 39: "mh17", 41: "copTechniques", 42: "primer", 43: "primer", 44: "primer", 45: "hind", 46: "primer", 47: "primer", 48: "std", 49: "heuer", 50: "primer", 51: "primer", 52: "primer", 53: "ach", 54: "cuba", 56: "unc", 57: "unc", 58: "unc", 59: "unc", 60: "unc", 61: "brier", 62: "i203", 63: "i203", 64: "std", 66: "stats", 67: "titles", 71: "std", 72: "phia", 74: "ncsc", 75: "ncsc", 76: "i203", 82: "i203", 84: "cpia", 85: "copProducts", 86: "cpia", 87: "covert", 89: "anpr", 90: "onsCrime", 93: "copProducts", 94: "unodc", 95: "copProducts", 96: "jdp", 97: "jdp", 98: "jdp", 103: "jdp", 104: "jdp", 105: "i203", 106: "std", 108: "ico", 109: "phia", 111: "scip", 113: "psc", 115: "match", 117: "i203", 118: "trade", 119: "std" };
 // Questions that a reader can settle from the question itself, by reasoning or a sum.
@@ -51,7 +63,7 @@ const BASES = { src: ["Checked against a source", "The main point matches a publ
 // Returns [basis, source key] for a review item.
 function basisOf(type, id) {
   const k = id.slice(2), src = RULED[id];
-  if (type === "q") { const s = QUIZ[k][5] || BASIS[k]; return s ? ["src", s] : [WORKED.includes(+k) ? "made" : "own"]; }
+  if (type === "q") { const s = QUIZ[k][5] || BASIS[k]; return s === "made" ? ["made"] : s ? ["src", s] : [WORKED.includes(+k) ? "made" : "own"]; }
   if (type === "w") return OWN_WORDS.includes(k) ? ["own"] : ["src", "dict"];
   if (type === "p") return ["own"];
   if (type === "c") return k[0] === "s" ? ["src", CYBER[k.slice(1) - 1].src[0]] : ["src", "copAnalysis"];
