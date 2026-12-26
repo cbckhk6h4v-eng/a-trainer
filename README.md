@@ -16,13 +16,21 @@ No practitioner has reviewed the content yet. An experienced analyst can open th
 
 A trainee's link opens their paper beside the rubric. The paper and the marks travel inside the links, so nothing is stored on a server. Anyone who has a link can read what it holds.
 
+## Sign off a gate
+
+Weeks 3, 6, 9 and 12 end with a gate, which only a mentor's marks can pass. The trainee copies a message from the week page, the mentor marks the rubric it opens, and sends a message back. The app has no accounts, so a message cannot prove who wrote it.
+
 ## Use it on more than one device
 
 There is no account or server, so each device keeps its own progress. In the app, open Programme, then "Phone, backup and other devices", to send a copy across.
 
 ## Change the content
 
-Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, police lessons in `police.js`, security and cyber lessons in `cyber.js`, and more writing drills in `drills.js`. Techniques are in `methods.js`. Longer papers, the skill areas and the trial questions are in `papers.js`. The `remind` folder holds the calendar files for the daily reminder. Sources, and the record of what each item rests on, are in `sources.js`. After any change, edit the version text on line 2 of `sw.js` so that installed copies update, then run `python3 .github/check.py --list` so that the safety check knows the new files.
+Questions, words and drills are in `content.js`. Labs are in `labs.js`, sector tracks and their cases in `sectors.js`, police lessons in `police.js`, security and cyber lessons in `cyber.js`, more writing drills in `drills.js`, and more quiz questions in `more.js`. Add new questions at the end, because saved progress goes by position. Techniques are in `methods.js`. Longer papers, the skill areas and the trial questions are in `papers.js`. The `remind` folder holds the calendar files for the daily reminder. Sources, and the record of what each item rests on, are in `sources.js`. The `DATED` list there holds facts that change, such as rules under consultation, with the date to check each one again. `boot.js` tells people with a very old browser what to do. After any change, edit the version text on line 2 of `sw.js` so that installed copies update, then run `python3 .github/check.py --list` so that the safety check knows the new files.
+
+## Test it
+
+GitHub uses the app in a real browser after each change. To run the same tests yourself, install `playwright-core`, then run `node .github/tests/app.test.js .` in this folder. Set `CHROME` to your browser's path if it is not found.
 
 ## Security
 

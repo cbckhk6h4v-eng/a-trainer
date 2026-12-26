@@ -15,3 +15,19 @@ jobs:
           git checkout -q FETCH_HEAD
       - name: Check them
         run: python3 -I .github/check.py
+      - name: Facts that are due a check
+        run: python3 -I .github/dated.py
+  # Uses the app in a real browser: the quiz, the writing checker, gates, saving, the police guide and more.
+  use:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Get the files
+        run: |
+          git init -q .
+          git fetch -q --depth 1 "https://github.com/$GITHUB_REPOSITORY" "$GITHUB_SHA"
+          git checkout -q FETCH_HEAD
+      - name: Use the app
+        run: |
+          npm install --prefix "$RUNNER_TEMP/pw" --ignore-scripts --no-audit --no-fund playwright-core@1.63.0
+          NODE_PATH="$RUNNER_TEMP/pw/node_modules" CHROME="$(command -v google-chrome)" node .github/tests/app.test.js .

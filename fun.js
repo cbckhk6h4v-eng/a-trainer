@@ -38,9 +38,9 @@ const CALLS = [["Will it rain where you are tomorrow?"], ["Will tomorrow’s fir
 const RANKS = [
 { n: "Trainee", need: () => [] },
 { n: "Junior analyst", need: s => [["Quiz questions right at your last try", s.right, 15], ["Quiz accuracy, %", s.acc, 60], ["Labs with two-thirds right", s.labs, 3]] },
-{ n: "Analyst", need: s => [["Quiz questions right at your last try", s.right, 40], ["Quiz accuracy, %", s.acc, 70], ["Labs with two-thirds right", s.labs, 8], ["Drills that pass every wording check", s.clean, 5], ["Forecasts scored", s.fc, 10]] },
-{ n: "Senior analyst", need: s => [["Quiz questions right at your last try", s.right, 65], ["Quiz accuracy, %", s.acc, 75], ["Labs with two-thirds right", s.labs, 15], ["Drills that pass every wording check", s.clean, 15], ["Forecasts scored, averaging 0.24 or better", s.brier <= .24 ? s.fc : 0, 20]] },
-{ n: "Lead analyst", need: s => [["Quiz questions right at your last try", s.right, 85], ["Quiz accuracy, %", s.acc, 80], ["Labs with two-thirds right", s.labs, 22], ["Drills that pass every wording check", s.clean, 30], ["Forecasts scored, averaging 0.20 or better", s.brier <= .2 ? s.fc : 0, 40], ["Reports read in the Lantern case", s.story, 60]] }
+{ n: "Analyst", need: s => [["Quiz questions right at your last try", s.right, 40], ["Quiz accuracy, %", s.acc, 70], ["Labs with two-thirds right", s.labs, 8], ["Gates signed off by a mentor", s.gates, 1], ["Forecasts scored", s.fc, 10]] },
+{ n: "Senior analyst", need: s => [["Quiz questions right at your last try", s.right, 65], ["Quiz accuracy, %", s.acc, 75], ["Labs with two-thirds right", s.labs, 15], ["Gates signed off by a mentor", s.gates, 2], ["Longer papers a mentor marked at 2 or better", s.papers, 1], ["Forecasts scored, averaging 0.24 or better", s.brier <= .24 ? s.fc : 0, 20]] },
+{ n: "Lead analyst", need: s => [["Quiz questions right at your last try", s.right, 85], ["Quiz accuracy, %", s.acc, 80], ["Labs with two-thirds right", s.labs, 22], ["Gates signed off by a mentor", s.gates, 4], ["Longer papers a mentor marked at 2 or better", s.papers, 3], ["Forecasts scored, averaging 0.20 or better", s.brier <= .2 ? s.fc : 0, 40], ["Reports read in the Lantern case", s.story, 60]] }
 ];
 // Badges: [id, name, how to earn it, test, icon path on a 24 by 24 grid].
 const BADGES = [
@@ -53,7 +53,7 @@ const BADGES = [
 ["ach", "Ruled it out", "Score 100% in Rule it out.", s => s.best("ach") === 100, "M5 5l14 14M19 5L5 19"],
 ["fake", "Eye for a fake", "Score 100% in Spot the fake.", s => s.best("fake") === 100, "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12M15 15l6 6"],
 ["flash", "Calm under the clock", "Score 100% in Beat the clock.", s => s.best("flash") === 100, "M12 5a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 9v4l3 2M9 2h6"],
-["lead", "Leads with the judgement", "Pass every check on 10 drills that need a yardstick term.", s => s.lead >= 10, "M4 6h16M4 11h10M4 16h7"],
+["lead", "Leads with the judgement", "Finish 10 drills that need a yardstick term, and mark every one of your own checks as met.", s => s.lead >= 10, "M4 6h16M4 11h10M4 16h7"],
 ["calib", "Well calibrated", "Score 20 forecasts with an average of 0.20 or better.", s => s.fc >= 20 && s.brier <= .2, "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M12 11.9v.2"],
 ["nine", "All sources", "Finish the nine Kestrel discipline labs with two-thirds right in each.", s => s.nine === 9, "M4 4h5v5H4zM15 4h5v5h-5zM4 15h5v5H4zM15 15h5v5h-5zM9 6.5h6M9 17.5h6M6.5 9v6M17.5 9v6"]
 ];

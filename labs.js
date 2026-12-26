@@ -52,7 +52,7 @@ const LABS = [
   f: "An untested driver unloaded two-metre crates and smelled fuel (2A). The claim that they were “for relief” is second-hand." },
 { id: "masint", ab: "MASINT", n: "Measurement and signature", core: 1, b: "Match an unknown sound to a library of signatures.",
   is: "Measuring physical traces such as sound, vibration, heat or radiation, then matching them to known signatures.", good: "Hard to hide, and works when nothing is said or seen.", weak: "Needs good reference data and specialist analysis.",
-  real: [["USGS illustrated guide to reading a seismogram", "https://www.usgs.gov/media/videos/illustrated-guide-reading-seismogram"], ["USGS seismogram exercise", "https://serc.carleton.edu/ANGLE/educational_materials/activities/245164.html"]],
+  real: [["USGS illustrated guide to reading a seismogram", "https://www.usgs.gov/media/videos/illustrated-guide-reading-seismogram"], ["EarthScope seismogram exercise, hosted by Carleton College", "https://serc.carleton.edu/ANGLE/educational_materials/activities/245164.html"]],
   steps: [
    { k: "choice", tool: "spectrum", q: "A microphone near the shed recorded this. Average more samples to cut the noise, then overlay the library. Which signature matches?", o: ["Small two-stroke engine", "Turboprop aircraft", "Diesel lorry at idle", "Mains generator"], e: "The peaks at 115, 230 and 345 Hz line up with the two-stroke signature. Averaging lowers random noise but leaves steady tones." },
    { k: "slide", q: "A single-cylinder two-stroke fires once per turn. At 115 firings a second, how fast is it turning?", min: 1000, max: 12000, step: 100, start: 3000, target: 6900, tol: 100, unit: " rpm", e: "115 turns a second times 60 is 6,900 rpm, a normal speed for a small engine." }],
