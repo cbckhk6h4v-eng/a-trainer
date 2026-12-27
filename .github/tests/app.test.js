@@ -109,6 +109,34 @@ test("a saved copy brings progress to another device", async h => {
   await h.open({ q: { 0: { ok: 1, n: 1 } } }, "#program"); await h.tap("phone"); await h.tap("bcopy"); await h.page.waitForTimeout(150); const code = await h.copied(); ok(code, "nothing was copied");
   await h.open({}, "#program"); await h.tap("code"); await h.page.fill("#cin", code); await h.tap("copen"); await h.page.waitForTimeout(200); ok((await h.saved()).q[0], "the copy was not added");
 });
+test("a mentor can open the marking page from Programme", async h => {
+  await h.open({}, "#program"); await h.tap("marking"); ok(/Mark a trainee/.test(await h.page.textContent("#main h1")), "the marking page did not open");
+});
+test("no action is defined twice", async h => {
+  const s = fs.readFileSync(path.join(ROOT, "app.js"), "utf8"), i = s.indexOf("const DO = {"), names = [...s.slice(i, s.indexOf("\n};", i)).matchAll(/(?:^  |, |\}, )(?:async )?([a-zA-Z0-9]+)(?:\([a-z_, ]*\) \{|: (?:\([a-z_, ]*\)|[a-z]) =>)/gm)].map(m => m[1]);
+  ok(names.length > 80, "the actions were not found"); same(names.filter((n, i) => names.indexOf(n) !== i), [], "actions defined twice");
+});
+test("Back and the page title stay in reach on a long page", async h => {
+  await h.open({}, "#program"); await h.tap("week", 3); await h.page.evaluate(() => scrollTo(0, 1200)); await h.page.waitForTimeout(150);
+  ok(await h.page.evaluate(() => { const r = document.querySelector("#back button").getBoundingClientRect(); return r.top >= 0 && r.bottom < 80 && getComputedStyle(document.getElementById("bartitle")).opacity === "1"; }), "the bar scrolled away");
+  await h.page.click("#back button"); ok(/12.week programme/.test(await h.page.textContent("#main h1")), "Back did not go back");
+});
+test("each section of the menu keeps its place", async h => {
+  await h.open({}, "#program"); await h.tap("week", 3); await h.page.evaluate(() => scrollTo(0, 600)); await h.tap("nav", "today"); await h.tap("nav", "program");
+  same(await h.page.evaluate(() => [document.querySelector("#back button") !== null, Math.round(scrollY)]), [true, 600], "the place in Programme"); await h.tap("nav", "program"); ok(!await h.has("#back button"), "a second tap did not go to the first page");
+});
+test("a step that cannot be undone asks first, and Cancel and Back both stop it", async h => {
+  const fc = { fa: { q: "Will it rain?", p: 70, c: date(3) } }; await h.open({ fc }, "#program"); await h.tap("forecasts"); await h.tap("fdel", "fa"); ok(await h.has("#dlg[open]"), "no question"); await h.tap("dlgno"); ok(!await h.has("#dlg[open]") && !(await h.saved()).fc.fa.del, "Cancel deleted it");
+  await h.tap("fdel", "fa"); await h.page.goBack(); await h.page.waitForTimeout(100); ok(!await h.has("#dlg[open]"), "Back left the question open"); await h.tap("forecasts"); await h.tap("fdel", "fa"); await h.tap("fdelyes", "fa"); ok((await h.saved()).fc.fa.del, "not deleted");
+});
+test("a tap on the map opens the nearest week", async h => {
+  await h.open(); for (const n of [1, 5, 11]) { const c = await h.page.evaluate(n => { const r = document.querySelector(`.map [data-v="${n}"] .s`).getBoundingClientRect(); return [r.x + r.width / 2 + 12, r.y + r.height / 2 + 6]; }, n); await h.page.touchscreen.tap(...c); await h.page.waitForTimeout(80); ok((await h.text()).includes("Week " + n + ","), "week " + n + " did not open"); await h.tap("tab", "today").catch(() => h.tap("nav", "today")); }
+});
+for (const [os, ua, size] of [["iPhone", "Mozilla/5.0 (iPhone; CPU iPhone OS 18_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Mobile/15E148 Safari/604.1", 44], ["Android", "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36", 48]])
+  test(`buttons are big enough to tap on ${os}`, async h => {
+    await h.open({ set: { week: { v: 3 }, track: { v: "police" } } }); const small = () => h.page.evaluate(n => [...document.querySelectorAll("button,select,summary,input:not([type=checkbox]),li>a:only-child")].filter(e => e.checkVisibility() && !e.closest("svg")).map(e => [e.textContent.trim().slice(0, 20) || e.id, Math.round(e.getBoundingClientRect().height), Math.round(e.getBoundingClientRect().width)]).filter(x => x[1] < n || x[2] < n), size);
+    for (const [a, v] of [["program"], ["week", "3"], ["sector", ""], ["words"], ["games"], ["labs"], ["forecasts"], ["plan12"], ["quiz"]]) { if (a === "program") await h.page.goto(h.url + "#program"); else await h.page.evaluate(([a, v]) => { const b = document.createElement("button"); b.dataset.a = a; if (v != null) b.dataset.v = v; document.body.append(b); b.click(); b.remove(); }, [a, v]); await h.page.waitForTimeout(60); same(await small(), [], `too small on ${a}`); }
+  }, { ua });
 test("nothing runs off the side of a small phone, upright or on its side", async h => {
   await h.open(); for (const size of [[320, 640], [740, 340]]) { await h.page.setViewportSize({ width: size[0], height: size[1] }); for (const t of ["today", "program", "explore"]) { await h.page.goto(h.url + "#" + t); await h.page.waitForTimeout(80); const w = await h.page.evaluate(() => document.documentElement.scrollWidth); ok(w <= size[0] + 1, `${t} is ${w} wide on a screen of ${size[0]}`); } }
 });
@@ -118,7 +146,7 @@ test("nothing runs off the side of a small phone, upright or on its side", async
   await new Promise(r => server.listen(0, r)); const url = `http://localhost:${server.address().port}/`, browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   let failed = 0; const list = tests.filter(t => !ONLY || t.name.includes(ONLY));
   const one = async ({ name, run, options }) => {
-    const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, serviceWorkers: options.worker ? "allow" : "block" }), page = await context.newPage(), faults = [];
+    const context = await browser.newContext({ viewport: { width: 390, height: 780 }, hasTouch: true, isMobile: true, serviceWorkers: options.worker ? "allow" : "block", ...(options.ua ? { userAgent: options.ua } : {}) }), page = await context.newPage(), faults = [];
     await context.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => { window.CLIP = t; } } }); });
     page.on("pageerror", e => faults.push(e.message));
     try { await run(hand(page, url)); if (faults.length) throw new Error("script fault: " + faults[0]); console.log("ok    " + name); } catch (e) { failed++; console.log(`FAIL  ${name}\n      ${e.message.split("\n").slice(0, 3).join(" ")}`); }
