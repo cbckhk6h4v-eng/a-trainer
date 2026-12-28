@@ -9,15 +9,18 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="text-scale" content="scale">
 <meta name="referrer" content="no-referrer">
 <link rel="stylesheet" href="style.css">
 </head><body>
 <div id="bg" aria-hidden="true"></div>
-<claude-header id="top" role="banner"><b class="brand">Highly Likely</b><button id="tourbtn" data-a="tour">Tour</button></claude-header>
+<claude-header id="top" role="banner"><span id="back" hidden></span><b class="brand">Highly Likely</b><b id="bartitle" aria-hidden="true"></b><button id="tourbtn" data-a="tour">Tour</button></claude-header>
 <nav id="nav" aria-label="Main"></nav>
 <div id="warn" role="alert" hidden></div>
 <main id="main" tabindex="-1"><p class="pad">Loading your training…</p></main>
 <div id="tour" hidden></div>
+<dialog id="dlg" aria-labelledby="dlgh" aria-describedby="dlgp"></dialog>
+<div id="toast" aria-hidden="true" hidden></div>
 <div id="live" class="sr" aria-live="polite"></div>
 <script src="boot.js"></script>
 <script src="content.js"></script>
